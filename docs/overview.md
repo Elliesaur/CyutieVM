@@ -162,8 +162,9 @@ flowchart LR
 ```
 
 The protected assembly contains the mark and the masked key material it needs. It recovers the seed when it starts. The
-material is bound to the contents of the assembly. Patching the assembly changes the keys the engine recovers.
-[Protections](protections.md#integrity) explains the binding.
+mark is part of that material. Changing it changes every key the engine recovers. The numbers in your program are tied
+to the rest of the assembly. What the engine reads from the file and finds in the process masks them.
+[Protections](protections.md#every-value-is-used-again) follows such a value from the first look to your own encryption.
 
 A report-only run (no `-o`) uses a fixed development schedule. Its output is the same every time.
 

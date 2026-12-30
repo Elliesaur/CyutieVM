@@ -1,11 +1,12 @@
 using CyutieVM.Core.Generate.Meaning;
+using CyutieVM.Core.Generate.Providers.Boundary;
+using CyutieVM.Core.Vm.Syscalls;
 
 namespace CyutieVM.Core.Generate.Emit.Analysis;
 
 /// <summary>Finds the values that decide what a program reads, allocates, raises or passes to the host.</summary>
 internal sealed class SteeringValues
 {
-    private readonly HashSet<MeaningValue> _steering = [];
     /// <summary>The numbers below this are taken for an index or a count that is in range by design.</summary>
     private const long Bounded = 1L << 16;
 
@@ -14,6 +15,7 @@ internal sealed class SteeringValues
     /// <summary>The most operations the hash of one equality is made of.</summary>
     private const int LongestHash = 12;
 
+    private readonly HashSet<MeaningValue> _steering = [];
     private readonly Dictionary<int, MeaningProgram> _byId;
     private readonly HashSet<int> _returned = [];
     private bool _changed;
@@ -27,6 +29,12 @@ internal sealed class SteeringValues
     public static IReadOnlySet<MeaningValue> Of(IReadOnlyList<MeaningProgram> programs, IReadOnlySet<long> tags)
     {
         var values = new SteeringValues(programs);
+
+        // A program that draws the value of the run only picks a path. A wrong number there changes no result.
+        foreach (var program in programs.Where(program => program.Operations.Any(DrawsRunValue)))
+        foreach (var operation in program.Operations)
+            values.MarkAll(operation.Operands);
+
         do
         {
             values._changed = false;
@@ -139,6 +147,12 @@ internal sealed class SteeringValues
         return effect is MeaningEffect.Add or MeaningEffect.Subtract or MeaningEffect.Multiply or MeaningEffect.And
             or MeaningEffect.Or or MeaningEffect.Xor or MeaningEffect.Complement or MeaningEffect.ShiftLeft
             or MeaningEffect.ShiftRight or MeaningEffect.Convert;
+    }
+
+    private static bool DrawsRunValue(MeaningOp operation)
+    {
+        return operation is { HostCall: Boundaries.InitialisesOnce, Operands: [var asked, ..] }
+               && IsConstant(asked) && asked.Bits == (long)TypeInitializerOp.Draw;
     }
 
     private static bool IsConstant(MeaningValue value)

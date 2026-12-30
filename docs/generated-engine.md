@@ -366,15 +366,20 @@ sets and fusion](instruction-sets.md) describes the record format, the dispatch 
 
 ## Keys, image readings and name binding
 
-`Generate/Emit/Keys` ties the engine's values to the artifact it ships in.
+`Generate/Emit/Keys` ties the engine's values to the artifact it ships in. No reading ends in a comparison. Each gives a
+number (`ImageSite.Yields`) that other code needs. Looks at the process, parser tricks and the value of the run are
+readings like those of the file. `EngineImageBinder` masks the program's constants with them. [Every value is used
+again](protections.md#every-value-is-used-again) shows the whole chain.
 
 - `KeyWords` and `KeyWord` are values the engine derives from its recovered seed and keeps in Store locations. Each is
   paired with the value the compiler expects. The compiler writes programs against the expected values. A wrong seed
   gives wrong words and the programs go wrong.
 - `ImageSlices` gives routines a reading of their own (`SliceSite`). Each reads a different part of the bodies and the
   metadata. `EngineImageBinder` masks the program's constants with what the readings return. It starts with constants
-  the program only computes with. `SteeringValues` finds them by following where each one goes. A changed assembly then
-  gives wrong results and the engine keeps running.
+  the program only computes with. `SteeringValues` finds them by following where each one goes. It leaves out numbers
+  that only pick a path because a wrong one changes no result. A changed assembly then gives wrong results and the
+  engine keeps running. When few routines have such a constant (`ImageReading.Enough`), constants that steer the engine
+  are masked too.
 - `CodeReadings` hashes the IL the runtime returns for running methods. `FactReadings` uses row numbers, signatures and
   constants as the runtime reports them. `RuntimeFactReadings` asks for one fact at a time. `PositionReadings` asks
   where in a routine the runtime says it is. `MetadataReadings` and `ResourceReadings` start from pointers the runtime
@@ -397,11 +402,11 @@ sets and fusion](instruction-sets.md) describes the record format, the dispatch 
 - `WrittenCode` compares the compiled code between looks. `SeenHeap` knows what the runtime itself may change in one
   heap. What the system remembers about writes in between comes from `CodeFile` on Linux and `SharedPages` on Windows.
 - `LateNumbers` has some routines work their numbers out each time they run. The numbers come from a reading and from
-  looks made at that moment. It is in every strict build and every build that looks at the process. It does not depend
-  on the system.
+  looks made at that moment. One of these numbers combines what every look found when the program started. It is in
+  every strict build and every build that looks at the process. It does not depend on the system.
 - `KeptNumbers` drops what the readings of such a build keep. It does so before the program waits in one of
-  `RestingCalls` and from time to time while it works. `HeldNumber` keeps a number masked in its local until an
-  instruction needs it.
+  `RestingCalls` and from time to time while it works. A slow reading is kept under the number of a quick one.
+  `HeldNumber` keeps a number masked in its local until an instruction needs it.
 - `EngineLiveMasks` masks locals of the engine with words of the image from where a value is made to every use.
   `LiveTable` gives the word again by another route. `ImageAnchors` finds the image from addresses the runtime returns.
   They differ in every run. Routines that run often mask only a few values because each lookup costs time in every step.

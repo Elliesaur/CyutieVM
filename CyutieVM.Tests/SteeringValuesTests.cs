@@ -1,6 +1,8 @@
 using CyutieVM.Core.Generate.Emit;
 using CyutieVM.Core.Generate.Emit.Analysis;
 using CyutieVM.Core.Generate.Meaning;
+using CyutieVM.Core.Generate.Providers.Boundary;
+using CyutieVM.Core.Vm.Syscalls;
 using Xunit;
 
 namespace CyutieVM.Tests;
@@ -79,6 +81,26 @@ public sealed class SteeringValuesTests
 
         Assert.Contains(tag, steering);
         Assert.DoesNotContain(data, steering);
+    }
+
+    [Fact]
+    public void NumberThatOnlyPicksAPathIsNoNumberOfTheProgram()
+    {
+        // The factor comes from a callee like the one of the routine that picks a path.
+        var held = Constant(0x5650DC21646D430D);
+        var factor = Program(1, [], new MeaningOp { Effect = MeaningEffect.Return, Operands = [held] });
+        var drawn = Value();
+        var multiplied = Value();
+        var picks = Program(
+            0, [], new MeaningOp
+            {
+                Effect = MeaningEffect.Cross, HostCall = Boundaries.InitialisesOnce, Result = drawn,
+                Operands = [Constant((long)TypeInitializerOp.Draw), Constant(0)]
+            },
+            new MeaningOp { Effect = MeaningEffect.Invoke, Callee = 1, Result = multiplied },
+            Operation(MeaningEffect.Multiply, Value(), drawn, multiplied));
+
+        Assert.Contains(held, SteeringValues.Of([picks, factor], Tags));
     }
 
     private MeaningValue Value()

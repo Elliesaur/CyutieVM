@@ -44,20 +44,19 @@ internal sealed class LateNumbers
     public int Count { get; private set; }
 
     /// <summary>
-    ///     Picks routines that load some of the given numbers and has them work the numbers out. Call it once no pass
-    ///     changes a body again.
+    ///     Picks routines that load numbers the program computes with and has them work the numbers out. The other
+    ///     stated numbers are taken where there are too few of these. Call it once no pass changes a body again.
     /// </summary>
     public void Write(
         ModuleDefinition module, ImageReading reading, IReadOnlyList<MethodDefinition> routines,
-        IReadOnlySet<CilInstruction> numbers)
+        IReadOnlySet<CilInstruction> numbers, IReadOnlySet<CilInstruction> stated)
     {
         var draw = new Random(BinaryPrimitives.ReadInt32LittleEndian(_keys.Subkey($"{Purpose}/v1", sizeof(int))));
-        var found = routines
-            .Where(method => method is { IsStatic: true, IsConstructor: false, GenericParameters.Count: 0 })
-            .Select(method => (Method: method, Loads: LoadsOf(method, numbers)))
-            .Where(one => one.Loads.Count > 0)
-            .ToArray();
-        draw.Shuffle(found);
+        List<(MethodDefinition Method, List<CilInstruction> Loads)> found = [.. Pick(routines, numbers, draw)];
+
+        if (found.Count < reading.Enough)
+            found.AddRange(Pick([.. routines.Except(found.Select(one => one.Method))], stated, draw));
+
         foreach (var (method, loads) in found)
         {
             if (Count == Most) break;
@@ -231,6 +230,19 @@ internal sealed class LateNumbers
             drawn[(Numbers * sizeof(ulong) + which * sizeof(uint))..]);
 
         return (int)(index % (uint)count);
+    }
+
+    private static (MethodDefinition Method, List<CilInstruction> Loads)[] Pick(
+        IReadOnlyList<MethodDefinition> routines, IReadOnlySet<CilInstruction> numbers, Random draw)
+    {
+        var picked = routines
+            .Where(method => method is { IsStatic: true, IsConstructor: false, GenericParameters.Count: 0 })
+            .Select(method => (Method: method, Loads: LoadsOf(method, numbers)))
+            .Where(one => one.Loads.Count > 0)
+            .ToArray();
+        draw.Shuffle(picked);
+
+        return picked;
     }
 
     private static List<CilInstruction> LoadsOf(MethodDefinition method, IReadOnlySet<CilInstruction> numbers)

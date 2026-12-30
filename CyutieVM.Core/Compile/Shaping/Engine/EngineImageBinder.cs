@@ -16,9 +16,6 @@ internal sealed class EngineImageBinder : IProtectionStage
 {
     private const string Purpose = "engine-image/v1";
 
-    /// <summary>With fewer readings than this an engine also encodes numbers that steer it.</summary>
-    private const int FewestSites = 16;
-
     /// <summary>The readings an engine aims for.</summary>
     private const int AimedSites = 96;
 
@@ -35,7 +32,6 @@ internal sealed class EngineImageBinder : IProtectionStage
     private readonly IReadOnlySet<MethodDefinition> _unreached;
     private readonly IReadOnlySet<MethodDefinition> _outsideLoops;
     private readonly HashSet<MethodDefinition> _bound = new(ReferenceEqualityComparer.Instance);
-    private int _made;
 
     public EngineImageBinder(EnginePredicates predicates)
     {
@@ -66,11 +62,9 @@ internal sealed class EngineImageBinder : IProtectionStage
         // engine running. Other stated numbers also steer the engine and make it fault. They are taken only if there
         // are too few of the first kind.
         var draw = new Random(BinaryPrimitives.ReadInt32LittleEndian(shaping.Keys.Subkey(Purpose, 4)));
-        var made = Bind(injected, _reading, draw, load => _numbers.Contains(load));
-        _reading.NumberSites += made;
-        _made += made;
-        if (_made < FewestSites) _made += Bind(injected, _reading, draw, load => _stated.Contains(load));
-        if (_made < FewestSites) _made += Bind(injected, _reading, draw, load => !_related.Contains(load), MostLoads);
+        _reading.NumberSites += Bind(injected, _reading, draw, load => _numbers.Contains(load));
+        if (_bound.Count < _reading.Enough) Bind(injected, _reading, draw, load => _stated.Contains(load));
+        if (_bound.Count == 0) Bind(injected, _reading, draw, load => !_related.Contains(load), MostLoads);
         _reading.Watches.Deal(injected, _unreached, false);
 
         return injected;

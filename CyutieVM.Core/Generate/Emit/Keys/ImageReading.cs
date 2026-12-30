@@ -21,6 +21,12 @@ internal sealed class ImageReading
 
     private const int WordChecks = 3;
 
+    /// <summary>The routines that must compute with numbers before an engine leaves its other numbers alone.</summary>
+    private const int EnoughRoutines = 16;
+
+    /// <summary>The same for an engine that looks at its process. It should go on with wrong results.</summary>
+    private const int EnoughWithLooks = 4;
+
     /// <summary>How often a quick reading is made before its number is kept.</summary>
     private const long MostRepeats = 1024;
 
@@ -202,6 +208,12 @@ internal sealed class ImageReading
     public CallForms Calls { get; }
 
     public int Ways => _ways.Count;
+
+    /// <summary>
+    ///     Gets how many routines that compute with numbers are enough. With fewer the engine also hides numbers that
+    ///     steer it because a program may never run the few there are.
+    /// </summary>
+    public int Enough => Watches.Kinds.Any() ? EnoughWithLooks : EnoughRoutines;
 
     /// <summary>Gets or sets how many of the readings change only numbers the program computes with.</summary>
     public int NumberSites { get; set; }

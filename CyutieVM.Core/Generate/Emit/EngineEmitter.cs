@@ -232,8 +232,7 @@ internal sealed class EngineEmitter
                 .. declared.Methods().Where(
                     method => method.CilMethodBody is not null && !reading.Slices.Reads(method))
             ];
-            late.Write(emission.Module, reading, routines, target.NumberLoads);
-            if (late.Count == 0) late.Write(emission.Module, reading, routines, target.StatedLoads);
+            late.Write(emission.Module, reading, routines, target.NumberLoads, target.StatedLoads);
         }
 
         reading?.Finish([.. declared.Methods().Where(method => method.CilMethodBody is not null)]);

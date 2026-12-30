@@ -106,6 +106,10 @@ copies for each loop. A loop that an `await` or a `yield` enters in the middle s
 it gets there. The pick follows from a random number the engine draws in every run. Two runs with the same input give
 the same answer and leave different traces. A method that runs many times mostly stays with one copy to save time.
 
+The same random number masks values the engine keeps while it works. The readings of [integrity](#integrity) use it as
+well. Somebody who fixes it to get the same trace twice gets wrong results. [Every value is used
+again](#every-value-is-used-again) shows how these parts hang together.
+
 Writing out loops, copying loops and copying stretches each add at most 400 instructions to a method. A program grows by
 at most a quarter for `loops` and an eighth for `paths`. Small programs may grow by more. Over 32 test programs both
 together made the output 14% larger. The programs used 11% more processor time and took 3% longer. The `loops` and
@@ -176,14 +180,52 @@ most 47 bits. Use a strong one. An attacker who has the assembly can guess offli
 
 The password is never written to a config file. The config reader refuses `secret`, `password` and `unlock` keys.
 
+## Every value is used again
+
+Nothing is checked and then forgotten. What a check finds is a number that another part needs to work. That part makes
+a number for the next one. The last ones are the numbers your own code computes with.
+
+```mermaid
+flowchart TB
+    LOOK["Anti-debug<br/>a look for a debugger, profiler or hook"] --> READ
+    RUN["The random number of the run"] --> READ
+    TRICK["Parser tricks<br/>a value only .NET reads correctly"] --> READ
+    FILE["Integrity<br/>data, code and metadata of the assembly"] --> READ
+    RUN --> PATHS["The path through your code<br/>and the masks of kept values"]
+    READ["Readings<br/>each gives a number and some hide others"] --> CONST["The numbers in your code"]
+    CONST --> OWN["Your own hash, cipher<br/>or licence check"]
+```
+
+- A look at the process is part of a reading. It adds nothing when nobody interferes. Anything it finds changes the
+  number the reading gives.
+- With `--anti-debug` or `--strict-binding`, a reading that takes long is kept under the number of a fast one. The
+  hash of the whole assembly is kept this way too.
+- The numbers in your code are stored masked with what the readings give. One number often needs several readings.
+- Your own encryption is built from those numbers. Its keys and round constants are examples. It encrypts with wrong
+  ones after a debugger was found or the file was changed.
+
+This is a small cipher with `--anti-debug normal`. It encrypts the numbers 1 and 2:
+
+| Run | First block | Second block |
+|---|---|---|
+| on its own | `A91C9D76374793AB` | `01498D1F38985F8D` |
+| under a debugger | `00167E2BDFA831EB` | `001E3F3BFEA385E3` |
+| under a debugger again | `11EC5902C1CF2BF2` | `23C30010F3CC0437` |
+| with one letter of a name in the file changed | `85F2760086C6CC21` | `7700EC004E9A11FE` |
+
+The program never says that it found something. The cipher has no code that asks. Taking a look out of the engine is a
+change to the assembly as well and other readings cover it.
+
 ## Anti-debug
 
 `--anti-debug light|normal|heavy` makes the output look at the process it runs in and compute wrong values where it
 finds a debugger, profiler or hook. It is off by default and has two parts.
 
-The first part is the engine. It looks in many places. The constants the program computes with only come out right when
-it finds nothing. [Integrity](#integrity) does the same with the untouched file. Jumps written over code are looked for
-again while the program runs. The routines that run most often leave this out. The level makes no difference here.
+The first part is the engine. It looks in many places. What it finds is mixed into the same readings that
+[integrity](#integrity) makes of the file. The constants the program computes with only come out right when it finds
+nothing and the file is untouched. [Every value is used again](#every-value-is-used-again) follows such a value to the
+end. Jumps written over code are looked for again while the program runs. The routines that run most often leave this
+out. The level makes no difference here.
 
 Up to 24 routines keep no number at all. Each works its numbers out again every time it runs. They come from a reading
 of the assembly, the looks at the start of the program, a look for a debugger at any thread and one more look. A number
@@ -199,7 +241,8 @@ kept for the whole run. The file may have been replaced since.
 
 The second part is the readers. They are compiled into the program and virtualised with it. They only change numbers
 that end up in data. A number that a jump or an address depends on is left alone. A program with no suitable number gets
-no readers. The build report says so.
+no readers. The build report says so. The readers add what they find to a few words they share. Your program's numbers
+are masked with those words. The `integrity` reader adds to the same ones.
 
 | Level | Where the program's readers run |
 |---|---|
@@ -251,7 +294,8 @@ same job.
 
 `--anti-debug-keyed METHOD` names a static method of your own that takes a `ulong` and returns it unchanged. Each call
 to it returns the value it was given on a clean run and a decoy when a reader sees something. You choose which of your
-values depend on a clean process this way. The program then has readers whatever its numbers are.
+values depend on a clean process this way. Pass it a key of your own encryption and everything encrypted with that key
+depends on it too. The program then has readers whatever its numbers are.
 
 With [`--aot`](#native-aot) the engine does not look. Only the readers that work in a Native AOT program are used.
 
@@ -273,7 +317,7 @@ fixed one computes wrong results. This needs `integrity` and no option.
 
 The `integrity` protection ties the program's own numbers to the finished assembly. Routines all over the engine each
 read a different part of the running image. Some read all of it. The constants the program computes with are masked with
-what those readings return.
+what those readings return. With `--anti-debug` the looks at the process are part of the same readings.
 
 ```mermaid
 flowchart LR
@@ -285,7 +329,9 @@ flowchart LR
 
 There is no check to remove and no message. A changed assembly starts, runs and gives a wrong answer. That works best
 for a program that computes with large numbers of its own. A hash, a cipher and a licence check are examples. A program
-with few of them has its other constants tied as well. A changed copy of it usually fails with an exception.
+with few of them has its other constants tied as well. A changed copy of it usually fails with an exception. A small
+program only runs some of the readings. A change of a few bytes may then go unnoticed. `--anti-debug` and
+`--strict-binding` make this rare. Their late numbers follow from the whole assembly.
 
 The `tamper binding` line of the build report says how many readings the engine makes and how many of them only give
 wrong results. Names are part of the metadata. Renaming the members changes the readings too. Every protection that
@@ -298,8 +344,8 @@ look alike. The keys of the build decide all of it. One mark and nonce always gi
 gives another arrangement.
 
 What a reading returns is masked with an address of the run. The values of one run are of no use in another. With
-`--anti-debug` or `--strict-binding` less is kept. [Anti-debug](#anti-debug) describes this. A changed assembly gives
-the same wrong result every time it runs.
+`--anti-debug` or `--strict-binding` less is kept. [Anti-debug](#anti-debug) describes this. A changed assembly mostly
+gives the same wrong result every time it runs. With `--anti-debug` the wrong result usually differs from run to run.
 
 A reading gives the same number in every run. Somebody could run the untouched file once, record the numbers and put
 them into a changed copy. The values the engine computes with are therefore masked with bytes of the assembly as well.
@@ -313,8 +359,9 @@ file beside the copy.
 
 Somebody who knows every kind of reading can answer all of them from an untouched copy of the file. `--strict-binding`
 adds more kinds of reading. They go through private members of the runtime, its own records, the process and the file.
-Some routines also work their numbers out as they run, like those of [anti-debug](#anti-debug). Use it together with
-`--anti-debug` to have the engine look at the process too.
+Some routines also work their numbers out as they run, like those of [anti-debug](#anti-debug). What all of these find
+goes [the same way](#every-value-is-used-again) into the numbers of your program. Use it together with `--anti-debug` to
+have the engine look at the process too.
 
 An output bound this way runs on one system. That is x64 Linux by default and x64 Windows with
 `--strict-binding windows`. There is no output for both. An attacker would pick the system that makes it easiest.
@@ -387,9 +434,9 @@ use = ["all"]
 | `bodies` | how it reads and decompiles code |
 
 The tricks need the [`integrity`](#integrity) protection. Its readings cover the bytes every trick is made of. The
-engine also takes numbers out of the tricks as it runs and mixes them into its keys. A signature one of them added and
-what one of its methods returns are examples. Removing or repairing a trick changes those numbers and the program
-computes with wrong ones.
+engine also takes numbers out of the tricks as it runs. They are readings of their own and mask the numbers of your
+program [like all others](#every-value-is-used-again). A signature one of them added and what one of its methods returns
+are examples. Removing or repairing a trick changes those numbers and the program computes with wrong ones.
 
 `all` leaves out the tricks that stop `Assembly.GetTypes` in the program itself: `alternating-fields`, `deep-array`,
 `expanding-static`, `long-inheritance`, `missing-interface`, `referenced-override` and `reversed-fields`. It also leaves

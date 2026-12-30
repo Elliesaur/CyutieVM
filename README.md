@@ -133,6 +133,9 @@ through them:
   second run:  A --> B1 --> C3 --> D     same input, same answer, another trace
 ```
 
+The pick comes from a random number that also masks values the engine keeps. Fixing it to get the same trace twice
+gives wrong results.
+
 `--without loops,paths` leaves this out. On top of the default you can switch on the following.
 
 ### Programs as records
@@ -175,6 +178,16 @@ too if they compute with numbers. There is no `if` on the result. It is mixed in
   debugger:       one is found      -->  values are wrong  -->  carries on with garbage
 ```
 
+Every value is used again somewhere else. What a look finds goes into a reading of the assembly. That reading masks the
+numbers in your code. Your own encryption computes with those numbers:
+
+```
+  look for a debugger --> reading of the assembly --> numbers in your code --> your own cipher
+```
+
+A cipher under a debugger encrypts to something else and never says why. [Every value is used
+again](docs/protections.md#every-value-is-used-again) shows an example.
+
 Somebody who hides the debugger from the engine meets the traps next. The program then looks right and a few of its
 numbers are off by a little for a few inputs.
 
@@ -184,7 +197,9 @@ only look at the normal .NET runtime. They do not notice an emulator or interpre
 ### Integrity
 
 The engine reads the data, code and metadata of the assembly in many places while it runs. The numbers your program
-computes with are masked with what it reads. A copy that was patched or renamed computes something else.
+computes with are masked with what it reads. A copy that was patched or renamed computes something else. With
+`--anti-debug` these readings also contain what the engine found out about the process. Hiding the debugger does not
+help with a changed file and an untouched file does not help under a debugger.
 
 ### Password guarded code
 
