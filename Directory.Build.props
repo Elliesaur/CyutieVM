@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- Settings for one machine. The file is not tracked. -->
+  <Import Project="Directory.Build.local.props" Condition="Exists('Directory.Build.local.props')" />
+
+  <PropertyGroup>
+    <Version>0.1.0-preview.1</Version>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- The runtime is cloned into every protected assembly. Its metadata must not change per commit. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildThisFileDirectory)=/cyutievm/</PathMap>
+  </PropertyGroup>
+
+</Project>

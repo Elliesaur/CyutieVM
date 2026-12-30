@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    Protected assemblies get copies of methods from here. A debug build must contain the same code as a release build.
+    Setting these before the SDK's own settings would leave out the symbol files.
+  -->
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+</Project>

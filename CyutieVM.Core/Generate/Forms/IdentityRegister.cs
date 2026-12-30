@@ -1,0 +1,39 @@
+using CyutieVM.Core.Compile.Scheduling;
+
+namespace CyutieVM.Core.Generate.Forms;
+
+/// <summary>Numbers the types one build uses.</summary>
+internal sealed class IdentityRegister
+{
+    public IdentityRegister(int held)
+        : this(new FirstRequestedNumbering<int, int>(
+            0,
+            held >= 1
+                ? held
+                : throw new ArgumentOutOfRangeException(nameof(held), held, "A form distinguishes at least one type.")))
+    {
+    }
+
+    private IdentityRegister(FirstRequestedNumbering<int, int> types)
+    {
+        Types = types;
+    }
+
+    public int Numbered => Types.Count;
+
+    /// <summary>Gets the numbering of the types. A pass compiled on several threads reads it.</summary>
+    internal FirstRequestedNumbering<int, int> Types { get; }
+
+    public int NumberOf(int type)
+    {
+        return Types.NumberOf(type, type)
+               ?? throw new FormCompositionException(
+                   $"This build names more than the {Types.Capacity} types the chosen Identity form distinguishes. Two "
+                   + "of them would share one key and a type test on either would match both.");
+    }
+
+    internal static IdentityRegister Over(FirstRequestedNumbering<int, int> types)
+    {
+        return new IdentityRegister(types);
+    }
+}

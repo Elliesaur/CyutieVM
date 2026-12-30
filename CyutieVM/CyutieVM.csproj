@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>CyutieVM</PackageId>
+    <ToolCommandName>cyutievm</ToolCommandName>
+    <Description>An obfuscator for .NET that compiles an assembly's methods into programs for a virtual machine generated for each build.</Description>
+    <PackageTags>obfuscator;virtualization;protection;cil</PackageTags>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../LICENSE" Pack="true" PackagePath="/"/>
+    <None Include="../README.md" Pack="true" PackagePath="/"/>
+    <None Include="../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/"/>
+    <None Include="../deps/echo/LICENSE.md" Pack="true" PackagePath="/licenses/echo/"/>
+    <None Include="../deps/echo/README.md" Pack="true" PackagePath="/licenses/echo/"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CyutieVM.Core/CyutieVM.Core.csproj"/>
+  </ItemGroup>
+
+</Project>

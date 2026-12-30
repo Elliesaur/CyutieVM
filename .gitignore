@@ -1,0 +1,10 @@
+bin/
+obj/
+TestResults/
+*.user
+Directory.Build.local.props
+*.DotSettings.user
+
+.idea/
+.vs/
+.vscode/

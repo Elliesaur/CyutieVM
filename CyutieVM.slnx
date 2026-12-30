@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="CyutieVM.Runtime/CyutieVM.Runtime.csproj" />
+  <Project Path="CyutieVM.Core/CyutieVM.Core.csproj" />
+  <Project Path="CyutieVM/CyutieVM.csproj" />
+  <Project Path="CyutieVM.Tests/CyutieVM.Tests.csproj" />
+</Solution>

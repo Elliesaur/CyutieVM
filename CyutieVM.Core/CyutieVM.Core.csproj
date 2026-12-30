@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- This cannot be packed while the Echo packages are prereleases built from a fork in deps/echo. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CyutieVM.Tests"/>
+    <InternalsVisibleTo Include="CyutieVM"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CyutieVM.Runtime/CyutieVM.Runtime.csproj"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AsmResolver.DotNet" Version="6.1.0"/>
+    <PackageReference Include="System.IO.Hashing" Version="8.0.0"/>
+    <PackageReference Include="Tomlyn" Version="2.10.1" ExcludeAssets="analyzers"/>
+    <PackageReference Include="Echo.Platforms.AsmResolver" Version="1.0.0-cyutie.1"/>
+    <PackageReference Include="Echo.ControlFlow" Version="1.0.0-cyutie.1"/>
+    <PackageReference Include="Echo.DataFlow" Version="1.0.0-cyutie.1"/>
+    <PackageReference Include="Echo.Ast" Version="1.0.0-cyutie.1"/>
+  </ItemGroup>
+
+</Project>
