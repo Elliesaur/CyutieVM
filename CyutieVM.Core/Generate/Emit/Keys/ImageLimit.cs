@@ -6,27 +6,32 @@ using AsmResolver.PE.DotNet.Cil;
 namespace CyutieVM.Core.Generate.Emit.Keys;
 
 /// <summary>
-///     Writes the method that finds where the metadata of the loaded image ends. A reading of a shortened image then
-///     yields a wrong number and no fault.
+///     Writes the method that finds where the metadata and the resources of the loaded image end. A reading of a
+///     shortened image then yields a wrong number and no fault.
 /// </summary>
 internal static class ImageLimit
 {
     private const int HeaderBytes = 72;
 
+    // The header has an address and a size at each. Both are zero if the image has no resources.
     private const int MetadataAt = 8;
 
-    private const int MetadataSizeAt = 12;
+    private const int ResourcesAt = 24;
 
-    /// <summary>Declares the method that returns the first address past the metadata.</summary>
+    /// <summary>Declares the method that returns the first address past the metadata and the resources.</summary>
     public static MethodDefinition Declare(IlTarget target, FieldDefinition slots, int headerAt, int headerRvaAt)
     {
         var owner = target.Holder;
         var corlib = owner.DeclaringModule!.CorLibTypeFactory;
         var at = new CilLocalVariable(corlib.Int64);
         var header = new CilLocalVariable(corlib.Int64);
+        var end = new CilLocalVariable(corlib.Int64);
+        var resources = new CilLocalVariable(corlib.Int64);
         var body = new CilMethodBody { InitializeLocals = true };
         body.LocalVariables.Add(at);
         body.LocalVariables.Add(header);
+        body.LocalVariables.Add(end);
+        body.LocalVariables.Add(resources);
 
         var il = body.Instructions;
         il.Add(CilOpCodes.Ldsflda, slots);
@@ -38,18 +43,27 @@ internal static class ImageLimit
         il.Add(CilOpCodes.Stloc, header);
 
         // If the header was moved no range fits and every reading is wrong.
-        var states = new CilInstruction(CilOpCodes.Ldloc, header);
+        var states = new CilInstruction(CilOpCodes.Nop);
         Read(il, header, 0, CilOpCodes.Ldind_U4);
         il.Add(CilOpCodes.Ldc_I8, (long)HeaderBytes);
         il.Add(CilOpCodes.Beq, new CilInstructionLabel(states));
         il.Add(CilOpCodes.Ldloc, at);
         il.Add(CilOpCodes.Ret);
 
-        // Both lie in one section and their distance is the same however the runtime maps the file.
         il.Add(states);
-        Read(il, header, MetadataAt, CilOpCodes.Ldind_U4);
-        il.Add(CilOpCodes.Add);
-        Read(il, header, MetadataSizeAt, CilOpCodes.Ldind_U4);
+        ReadEnd(il, header, MetadataAt, end);
+        ReadEnd(il, header, ResourcesAt, resources);
+        var found = new CilInstruction(CilOpCodes.Nop);
+        il.Add(CilOpCodes.Ldloc, end);
+        il.Add(CilOpCodes.Ldloc, resources);
+        il.Add(CilOpCodes.Bge_Un, new CilInstructionLabel(found));
+        il.Add(CilOpCodes.Ldloc, resources);
+        il.Add(CilOpCodes.Stloc, end);
+
+        // It all lies in one section. The distance is the same however the runtime maps the file.
+        il.Add(found);
+        il.Add(CilOpCodes.Ldloc, header);
+        il.Add(CilOpCodes.Ldloc, end);
         il.Add(CilOpCodes.Add);
         Read(il, at, headerRvaAt, CilOpCodes.Ldind_I8);
         il.Add(CilOpCodes.Sub);
@@ -86,6 +100,14 @@ internal static class ImageLimit
             new CilInstruction(CilOpCodes.Stloc, end),
             fits
         ];
+    }
+
+    private static void ReadEnd(CilInstructionCollection il, CilLocalVariable header, int offset, CilLocalVariable end)
+    {
+        Read(il, header, offset, CilOpCodes.Ldind_U4);
+        Read(il, header, offset + sizeof(uint), CilOpCodes.Ldind_U4);
+        il.Add(CilOpCodes.Add);
+        il.Add(CilOpCodes.Stloc, end);
     }
 
     private static void Read(CilInstructionCollection il, CilLocalVariable from, int offset, CilOpCode read)

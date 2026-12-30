@@ -1,6 +1,5 @@
 using System.Numerics;
 using AsmResolver.PE.DotNet.Metadata.Tables;
-using CyutieVM.Core.Compile.Shaping.Engine;
 
 namespace CyutieVM.Core.Compile.ParserTricks.Members;
 
@@ -42,10 +41,6 @@ internal sealed class SpelledMembers : ImageTrick
     // The program cannot name a member of the types in the namespace of the build.
     private static IEnumerable<uint> FindOwners(ImageEditor image)
     {
-        var types = image.Rows<TypeDefinitionRow>();
-        var enclosing = image.Rows<NestedClassRow>()
-            .ToDictionary(row => row.NestedClass, row => row.EnclosingClass);
-
         var coded = image.Tables.GetIndexEncoder(CodedIndex.TypeDefOrRef);
         var owners = image.Tables.GetIndexEncoder(CodedIndex.TypeOrMethodDef);
         var left = image.Rows<GenericParameterRow>()
@@ -55,19 +50,12 @@ internal sealed class SpelledMembers : ImageTrick
             .ToHashSet();
 
         // A reference may name a member through a derived type. A type with derived types keeps its names.
-        left.UnionWith(types
+        left.UnionWith(image.Rows<TypeDefinitionRow>()
             .Select(row => coded.DecodeIndex(row.Extends))
             .Where(parent => parent.Table == TableIndex.TypeDef)
             .Select(parent => parent.Rid));
 
-        for (var type = 1u; type <= types.Count; type++)
-        {
-            var outer = type;
-            while (enclosing.TryGetValue(outer, out var next)) outer = next;
-
-            if (!left.Contains(type) && image.ReadString(types[(int)outer - 1].Namespace) == RuntimeRenamer.Marker)
-                yield return type;
-        }
+        return image.EngineTypes.Where(type => !left.Contains(type));
     }
 
     private static IEnumerable<uint[]> FindMethods(ImageEditor image, uint owner)

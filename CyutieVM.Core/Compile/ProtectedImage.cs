@@ -23,6 +23,20 @@ internal sealed class ProtectedImage
         _edited = edited;
     }
 
+    /// <summary>Gets where the part of the image that the readings cover ends.</summary>
+    private uint CoveredEnd
+    {
+        get
+        {
+            if (_image.Directory.DotNetResources is not { } resources) return _image.MetadataEnd;
+
+            // The engine's own resource is written last. The resources of the program come before it.
+            return _reading?.Resources.Resource is { } own
+                ? resources.Rva + FindRow(own).Offset
+                : resources.Rva + resources.GetPhysicalSize();
+        }
+    }
+
     public static byte[] Create(
         ModuleDefinition module, FieldDefinition? table, ImageReading? reading, FieldDefinition? names,
         ParserTrickPlan? tricks)
@@ -37,7 +51,8 @@ internal sealed class ProtectedImage
 
         // The slots cover the heaps. The tricks have to change the heaps first.
         var edited = tricks?.Apply(
-            image.Result.ConstructedImage!, prepared!, image.RowOf, reading?.Described ?? []);
+            image.Result.ConstructedImage!, prepared!, image.RowOf, reading?.Described ?? [],
+            reading?.Attributed ?? []);
         image.LayOut();
         edited?.Finish();
 
@@ -58,7 +73,7 @@ internal sealed class ProtectedImage
         _image.File.Write(written);
         var bytes = written.ToArray();
 
-        // The records of the resource go into the written file because nothing covers the resource.
+        // The records of the engine's resource go into the written file because nothing covers that resource.
         if (_reading?.Resources is { Sites.Count: > 0 } resources) FillResource(resources, bytes);
 
         return bytes;
@@ -82,7 +97,7 @@ internal sealed class ProtectedImage
             reading.Metadata.Fill(_image.Read(_image.Metadata.Rva, _image.MetadataEnd), _image.DataOf);
         if (reading.Live.Tables.Count > 0)
             reading.Live.Fill(
-                _image.Read(_image.Bodies.Start, _image.MetadataEnd), _image.Bodies.Start, _image.Place);
+                _image.Read(_image.Bodies.Start, CoveredEnd), _image.Bodies.Start, _image.Place);
 
         reading.Anchors.Fill(new ImageParts(_image.Result));
         reading.Compiled.Fill(method => _image.CodeOf(method).Data.Length, _image.DataOf);
@@ -94,7 +109,7 @@ internal sealed class ProtectedImage
     private void FillSlices(ImageSlices slices, IReadOnlySet<uint> overlaid)
     {
         var (start, bodies) = _image.Bodies;
-        var end = _image.MetadataEnd;
+        var end = CoveredEnd;
         if (bodies == 0 || bodies > _image.Metadata.Rva)
             throw new InvalidOperationException("The metadata of the image does not follow the method bodies.");
 
@@ -111,7 +126,7 @@ internal sealed class ProtectedImage
     private void FillImageWays(ImageWayReadings readings)
     {
         var start = _image.Bodies.Start;
-        var end = _image.MetadataEnd;
+        var end = CoveredEnd;
         var content = _image.Read(start, end);
         var section = _image.FindSection(start, end);
         var offset = (long)section.Offset + (start - section.Rva);
@@ -140,16 +155,15 @@ internal sealed class ProtectedImage
         if (start >= placed.Rva || placed.Rva >= _image.Metadata.Rva)
             throw new InvalidOperationException("The slots of the image fold do not lie inside the hashed image.");
 
-        fold.Fill(placed.Data, _image.Read(start, _image.MetadataEnd), (int)(placed.Rva - start), start);
+        fold.Fill(placed.Data, _image.Read(start, CoveredEnd), (int)(placed.Rva - start), start);
     }
 
     private void FillResource(ResourceReadings readings, byte[] bytes)
     {
         var (start, end) = _image.Bodies;
-        var row = _image.Tables.GetTable<ManifestResourceRow>(TableIndex.ManifestResource)
-            [(int)_image.RowOf(readings.Resource!) - 1];
-        var rva = _image.Directory.DotNetResources!.Rva + row.Offset + sizeof(int);
-        var length = readings.Resource!.EmbeddedDataSegment!.GetPhysicalSize();
+        var resource = readings.Resource!;
+        var rva = _image.Directory.DotNetResources!.Rva + FindRow(resource).Offset + sizeof(int);
+        var length = resource.EmbeddedDataSegment!.GetPhysicalSize();
 
         // A reading takes its part from between the floor and the resource. That range must be one mapped run.
         var floor = _image.Place(readings.Floor!).Rva;
@@ -162,6 +176,12 @@ internal sealed class ProtectedImage
         readings.Fill(
             content.Slice((int)(rva - section.Rva), (int)length), rva,
             content.Slice((int)(start - section.Rva), (int)(end - start)), start);
+    }
+
+    private ManifestResourceRow FindRow(ManifestResource resource)
+    {
+        return _image.Tables.GetTable<ManifestResourceRow>(TableIndex.ManifestResource)
+            [(int)_image.RowOf(resource) - 1];
     }
 
     private void FillNames(FieldDefinition names)

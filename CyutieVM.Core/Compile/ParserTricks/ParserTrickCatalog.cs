@@ -27,6 +27,9 @@ internal static class ParserTrickCatalog
         new LoopingPointers(),
         new MissingTypeModifier(),
         new HiddenMethods(),
+        new ShortBodies(),
+        new HiddenTypes(),
+        new DoublingParameters(),
 
         new RuntimeVersion(),
         new TargetFramework("framework-short", [1]),
@@ -76,6 +79,9 @@ internal static class ParserTrickCatalog
         new UnusedAttribute(
             "attribute-length", [0x20, 0x01, 0x01, 0x1D, 0x08], [1, 0, 0xF0, 0xFF, 0xFF, 0x7F, 0, 0]),
 
+        new BadNullability("nullable-types", TableIndex.TypeDef, "NullableContextAttribute"),
+        new BadNullability("nullable-methods", TableIndex.Method, "NullableContextAttribute"),
+        new BadNullability("nullable-fields", TableIndex.Field, "NullableAttribute"),
         new UnusedProperty("property-method", [0x00, 0x00, 0x08]),
         new UnusedProperty("property-field", [0x06, 0x00, 0x08]),
         new MissingSignature(),
@@ -88,6 +94,7 @@ internal static class ParserTrickCatalog
 
         new ReversedFields(),
         new ExpandingStatic(),
+        new RepeatedResource(),
         new EmptyResource(),
         new SharedAttributes(),
         new SharedSignatures(),

@@ -7,11 +7,17 @@ internal sealed class DoublingTypes : LocalModifierTrick
 
     public override string Name => "doubling-types";
 
-    protected override byte[] CreateModifiers(ImageEditor image)
+    /// <summary>Adds types that each name the next one twice and returns the token of the first.</summary>
+    public static byte[] AddTypes(ImageEditor image)
     {
         var next = image.AddTypeSpecification([0x08]);
         for (var at = 0; at < Levels; at++) next = image.AddTypeSpecification([0x20, .. next, 0x20, .. next, 0x08]);
 
-        return [0x20, .. next];
+        return next;
+    }
+
+    protected override byte[] CreateModifiers(ImageEditor image)
+    {
+        return [0x20, .. AddTypes(image)];
     }
 }

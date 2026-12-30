@@ -316,12 +316,13 @@ fixed one computes wrong results. This needs `integrity` and no option.
 ## Integrity
 
 The `integrity` protection ties the program's own numbers to the finished assembly. Routines all over the engine each
-read a different part of the running image. Some read all of it. The constants the program computes with are masked with
-what those readings return. With `--anti-debug` the looks at the process are part of the same readings.
+read a different part of the running image. Some read all of it. That includes the resources the program embeds. The
+constants the program computes with are masked with what those readings return. With `--anti-debug` the looks at the
+process are part of the same readings.
 
 ```mermaid
 flowchart LR
-    IMAGE[Data, code and metadata<br/>of the running image] --> R[Many separate readings]
+    IMAGE[Data, code, metadata and resources<br/>of the running image] --> R[Many separate readings]
     R --> N{Same bytes as<br/>the build wrote?}
     N -->|yes| RIGHT[The program's constants are right]
     N -->|no| WRONG[The constants are wrong<br/>and the program carries on]
@@ -481,6 +482,7 @@ one of the two `module-arity` and `module-depth` tricks.
 | `missing-modifier` | members | types of locals | reading, saving |
 | `many-modifiers` | members | types of locals | reading, saving |
 | `doubling-types` | members | types of locals | reading |
+| `doubling-parameters` | members | methods | reading |
 | `modifier-element` | members | types of locals | reading, saving |
 | `modifier-count` | members | types of locals | reading, saving |
 | `modifier-rank` | members | types of locals | reading, saving |
@@ -490,6 +492,7 @@ one of the two `module-arity` and `module-depth` tricks.
 | `struct-data` | members | the engine's static data | saving |
 | `spelled-members` | members | the engine's members | repairing |
 | `hidden-methods` | members | methods | decompiling |
+| `hidden-types` | members | the engine's types | decompiling |
 | `nested-types` | members | nested types | decompiling |
 | `nested-types-deep` | members | nested types | reading, decompiling |
 | `hidden-nesting` | members | nested types | reading |
@@ -515,6 +518,9 @@ one of the two `module-arity` and `module-depth` tricks.
 | `attribute-kind` | members | attributes | reading |
 | `attribute-bracket` | members | attributes | reading |
 | `attribute-length` | members | attributes | reading, decompiling |
+| `nullable-types` | members | attributes | reading, decompiling |
+| `nullable-methods` | members | attributes | reading, decompiling |
+| `nullable-fields` | members | attributes | decompiling |
 | `property-method` | members | properties | saving |
 | `property-field` | members | properties | saving |
 | `missing-signature` | members | properties | saving |
@@ -528,6 +534,7 @@ one of the two `module-arity` and `module-depth` tricks.
 | `twin-overrides` | members | the engine's methods | reading, decompiling, saving |
 | `doubled-data` | members | the engine's static data | reading, saving |
 | `empty-resource` | members | resources | saving |
+| `repeated-resource` | members | resources | reading |
 | `expanding-static` (by name only) | members | static fields | reading |
 | `attribute-own-enum` | members | attributes | reading |
 | `looping-handler` | handlers | exception handlers | reading, saving |
@@ -537,6 +544,7 @@ one of the two `module-arity` and `module-depth` tricks.
 | `hidden-handlers` | handlers | the engine's exception handlers | reading, decompiling |
 | `shared-bodies` | bodies | method bodies | reading, saving |
 | `missing-call` | bodies | method bodies | saving |
+| `short-code` | bodies | method bodies | searching |
 | `many-operators` | bodies | method bodies | decompiling |
 | `nested-calls` | bodies | method bodies | decompiling |
 | `many-branches` | bodies | method bodies | decompiling |

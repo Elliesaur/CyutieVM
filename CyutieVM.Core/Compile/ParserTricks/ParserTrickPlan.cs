@@ -80,8 +80,8 @@ internal sealed class ParserTrickPlan
     }
 
     public ImageEditor Apply(
-        PEImage image, ModuleEditor prepared, Func<MethodDefinition, uint> rowOf,
-        IEnumerable<MethodDefinition> described)
+        PEImage image, ModuleEditor prepared, Func<IMetadataMember, uint> rowOf,
+        IEnumerable<MethodDefinition> described, IEnumerable<TypeDefinition> attributed)
     {
         var editor = new ImageEditor(image, _seed, described.Concat(prepared.Described).Select(rowOf))
         {
@@ -89,7 +89,8 @@ internal sealed class ParserTrickPlan
                 note => note.Key, note => (IReadOnlySet<uint>)note.Value.Select(rowOf).ToHashSet()),
             Shown = prepared.Described.Select(rowOf).ToHashSet(),
             Twins = prepared.Twins.ToDictionary(twin => rowOf(twin.Key), twin => rowOf(twin.Value)),
-            Decoys = prepared.Decoys.Select(rowOf).ToHashSet()
+            Decoys = prepared.Decoys.Select(rowOf).ToHashSet(),
+            Attributed = attributed.Select(rowOf).ToHashSet()
         };
         foreach (var trick in Tricks.OfType<ImageTrick>())
         {

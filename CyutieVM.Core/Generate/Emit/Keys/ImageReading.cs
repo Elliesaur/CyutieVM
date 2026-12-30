@@ -154,6 +154,10 @@ internal sealed class ImageReading
             .Concat(Heard?.Sites.Select(site => site.Measured) ?? [])
             .Concat([Whole.Read, Whole.Limit]);
 
+    /// <summary>Gets the types whose attributes the runtime has to describe as the program runs.</summary>
+    public IEnumerable<TypeDefinition> Attributed =>
+        Asked.Sites.Where(site => site.Fact is RuntimeFact.Attribute).Select(site => site.About.Type);
+
     /// <summary>Gets the methods the runtime has to describe as the program runs.</summary>
     public IEnumerable<MethodDefinition> Described =>
         Code.Sites.SelectMany(site => site.Methods)

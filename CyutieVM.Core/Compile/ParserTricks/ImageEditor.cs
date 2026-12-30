@@ -6,6 +6,7 @@ using AsmResolver.PE;
 using AsmResolver.PE.DotNet.Cil;
 using AsmResolver.PE.DotNet.Metadata;
 using AsmResolver.PE.DotNet.Metadata.Tables;
+using CyutieVM.Core.Compile.Shaping.Engine;
 using CyutieVM.Core.Generate.Emit.Keys;
 
 namespace CyutieVM.Core.Compile.ParserTricks;
@@ -58,6 +59,8 @@ internal sealed class ImageEditor
         if (_programTypes < 2)
             throw new InvalidOperationException("The image has no type for a parser trick to take a name shape from.");
 
+        EngineTypes = FindEngineTypes();
+
         var methods = Rows<MethodDefinitionRow>();
         DescribedLocals = described
             .Select(row => methods[(int)row - 1].Body?.GetSegment())
@@ -73,6 +76,11 @@ internal sealed class ImageEditor
 
     public IReadOnlySet<uint> Decoys { get; init; } = new HashSet<uint>();
 
+    /// <summary>
+    ///     Gets the rows of the types whose attributes the engine reads. One bad attribute hides the others.
+    /// </summary>
+    public IReadOnlySet<uint> Attributed { get; init; } = new HashSet<uint>();
+
     /// <summary>Maps each trick's name to the rows of the methods it noted in the module.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<uint>> Notes { get; init; }
         = new Dictionary<string, IReadOnlySet<uint>>();
@@ -86,6 +94,9 @@ internal sealed class ImageEditor
     public IReadOnlyList<TrickOffer> Offers => _offers;
 
     public TablesStream Tables { get; }
+
+    /// <summary>Gets the rows of the types in the namespace of the build and of those nested in them.</summary>
+    public IReadOnlyList<uint> EngineTypes { get; }
 
     /// <summary>
     ///     Gets the rows of the local signatures the runtime has to describe as the program runs. It checks those more
@@ -477,6 +488,23 @@ internal sealed class ImageEditor
                 return (uint)at + 1;
 
         throw new InvalidOperationException("The image names no System.Object for a parser trick to derive from.");
+    }
+
+    // This has to run before the tricks. One of them nests a type in itself.
+    private List<uint> FindEngineTypes()
+    {
+        var types = Rows<TypeDefinitionRow>();
+        var enclosing = Rows<NestedClassRow>().ToDictionary(row => row.NestedClass, row => row.EnclosingClass);
+        List<uint> found = [];
+        for (var type = 1u; type <= types.Count; type++)
+        {
+            var outer = type;
+            while (enclosing.TryGetValue(outer, out var next)) outer = next;
+
+            if (ReadString(types[(int)outer - 1].Namespace) == RuntimeRenamer.Marker) found.Add(type);
+        }
+
+        return found;
     }
 
     private TypeDefinitionRow DrawType()
