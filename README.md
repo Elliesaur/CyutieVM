@@ -38,6 +38,22 @@ CyutieVM just entirely removes types, methods, fields, modules and so on. They j
 
 The primary aim of CyutieVM is to prevent someone from getting perfect IL code back from a protected program whilst making sure the use of CyutieVM is not hidden.
 
+## History
+
+This project started off as a second version of RegiVM, and quickly turned into something way larger than I ever intended. It has taken many months of work to get it to the point where I am happy to go ahead and "release" it publicly.
+
+Timeline roughly:
+- November 2025 - Rough idea of making a second VM with different incorporated features and a more register-focused VM that really was a bit more interesting.
+- February 2026 - Picture became clear when it came to exactly what operations will occur and what the instruction set would be (7 instructions).
+- April 2026 - Started programming initial version, poorly implemented but the watermarking was the best part.
+- May 2026 - Really kicked up dev work here and thought about exactly how instruction sets will interact with the surrounding normal VM features.
+- July 2026 - Yeah, all that work before? Yeah. Let's not.
+- August 2026 - Comfortable enough to say I had something really good coming together.
+- September 2026 - Threw a sample at AI and it took an hour to get the end. It had major flaws. Back to the drawing board. This was kind of when I gave up on the bench engine.
+- October 2026 - Realised this entire thing could be way better if it just had a description of an engine to build for each build.
+- December 2026 - A very, very meh but interesting project none-the-less.
+- Today - ... idk, cyute?
+
 ## Before and after
 
 Here is a method from a tiny console program whose `Main` prints `Calc(3, 4)`. Below it is what ILSpy shows after a
