@@ -15,10 +15,24 @@ build's seed decides how it stores values, finds the next operation and makes ca
 
 The output runs on the normal .NET runtime the program targets. There is no native code and no extra file to ship.
 
+AI was used. If you do not like it, that is totally okay, just do not use this program and stay cyute.
+
 It is built on [AsmResolver](https://github.com/Washi1337/AsmResolver) and [Echo](https://github.com/Washi1337/Echo).
 
 This is a preview, version 0.1.0-preview.1. It is ready to try on small and medium console programs. [What
 works](#what-works) says what to expect. Run the protected program and compare it with the original before you ship it.
+
+## So how is this different from other .NET VMs?
+
+CyutieVM is ... cute!
+
+Well, aside from that it also has the unique ability to (entirely-ish) remove the concept of a .NET Type (class) and Module (Assembly because we know .NET really only has 1 module per assembly c'mon...).
+
+Other obfuscators which feature VMs might attempt to hide a method of code, or a part of a method of code. Some even might hide a type (RegiVM...? \[rest in pieces\]).
+
+CyutieVM just entirely removes types, methods, fields, modules and so on. They just don't exist.
+
+The primary aim of CyutieVM is to prevent someone from getting perfect IL code back from a protected program whilst making sure the use of CyutieVM is not hidden.
 
 ## Before and after
 
