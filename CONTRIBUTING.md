@@ -20,8 +20,8 @@ dotnet build
 dotnet test
 ```
 
-The tests do not run protected programs. If you change the compiler or the runtime, also protect a small program and
-check that it prints the same output as the original.
+The tests only run a few small protected methods. If you change the compiler or the runtime, also protect a small
+program and check that it prints the same output as the original.
 
 ## Finding your way around
 

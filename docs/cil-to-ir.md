@@ -14,7 +14,7 @@ flowchart TB
         A1[Early rewrites<br/>framework members, locks,<br/>formatting, string runs] --> A2[Anti-debug injection]
         A2 --> A3[Main rewrites<br/>spans, arrays, generics,<br/>structs, enumerators, boxes]
         A3 --> A4[Normalisation<br/>delegates, text, reflection,<br/>stack spills, host objects]
-        A4 --> A5[Depth assignment and<br/>branch hardening]
+        A4 --> A5[Depth assignment, copies of<br/>loops and paths, branch hardening]
         A5 --> A6[State machines, fault and<br/>finally rewrites, trampolines]
         A6 --> A7[Engine chosen,<br/>static initializer guards]
     end
@@ -38,15 +38,14 @@ The front end runs in `WholeProgramCompiler.Compile` before any method body is l
 behaviour exactly. A mistake here is not caught later. `InputPipeline` (`Front/Rewriting`) has the rewrites as four
 ordered lists: `Early`, `Main`, `Normalize` and `Handlers`. Its comments say where the order matters.
 
-`ProgramCopier` (`Compile/Shaping/Blocks`) runs once after `Normalize`. It writes the copies of the `loops` and `paths`
-[protections](protections.md#loops-and-paths). The rewrites before it reason about where a local gets its value. A copy
-would give the local a second source.
+`ProgramCopier` writes the copies of [loops and paths](protections.md#loops-and-paths) after `Normalize`. The rewrites
+before it reason about where a local gets its value. A copy would give the local a second source.
 
 | Order | Rewrite | What it does | Where |
 |---|---|---|---|
 | 1 | Framework members (`Early`) | Replaces framework members the engine can handle itself with routines of the module's own: enum parsing and member lists, span overloads, array and list members, `MemberwiseClone`, `out` arguments, locks, `string.Format`, `string.Concat` and interpolated strings. | `Front/Cil` |
 | 2 | String runs (`Early`) | Turns strings the program reads character by character into character runs. Reading a length or a character is then an instruction and no call into .NET. `--no-string-runs` turns it off. | `Front/Text` |
-| 3 | Anti-debug | Injects the readers asked for with `--anti-debug` where the program has a number they can change. This is ahead of the remaining rewrites. The readers are compiled like the rest of the program. | `Front/AntiDebug` |
+| 3 | Anti-debug | Injects the readers asked for with `--anti-debug` where the program has a number they can change. Sets the traps as well. This is ahead of the remaining rewrites. The readers are compiled like the rest of the program. | `Front/AntiDebug` |
 | 4 | Spans and arrays (`Main`) | Makes the program's spans views over arrays, turns a method that tail calls itself into a loop and settles which arrays of objects the host keeps. | `Front/Cil`, `Front/Arrays` |
 | 5 | Generics (`Main`) | Clones generic types and specialises generic methods once per instantiation. Every body then has concrete types. Replaces the framework's collections over the program's types with the compiler's own. Static members an interface declares become the concrete type's. | `Front/Generics`, `Front/Collections` |
 | 6 | Struct and delegate shapes (`Main`) | Splits interface calls between the program's classes and the host's. Rewrites struct returns, delegates over struct methods, enumerators, boxes and `out` calls into forms the lowering handles. | `Front/Cil` |
@@ -54,17 +53,18 @@ would give the local a second source.
 | 8 | Stack and handler shapes (`Normalize`) | Spills values that live on the stack across a handler or a merge. Rewrites `rethrow`, filters and `typeof` passed to the framework. | `Front/Cil` |
 | 9 | Host objects (`Normalize`) | Decides which classes' objects get a holder .NET can keep and which fields and delegates belong to the host. | `Front/Cil` |
 | 10 | Depth assignment | Decides which methods run at which level when `--depth` or `--deepen` is given. | `Compile/Depth` |
-| 11 | Branch hardening | The one protection that rewrites the program before it is lifted. Its opaque branches are compiled like any other branch. | `Compile/Shaping/Blocks` |
-| 12 | State machines | Gives async and iterator state machines a resumption the engine can enter. | `Front/Cil` |
-| 13 | Fault and finally (`Handlers`) | Rewrites fault clauses as finally clauses with a flag. Moves arguments a finally shares with its try into locals. | `Front/Cil` |
-| 14 | Trampolines | Adds an entry for every method that code outside the engine must still be able to call. | `Front/Cil` |
-| 15 | Static initializers | Rewrites each place that would trigger a `.cctor` to run it lazily on first touch like the CLR does. One cell guards it. | `Compile/Statics` |
+| 11 | Copies | Writes the copies of the `loops` and `paths` protections. | `Compile/Shaping/Blocks` |
+| 12 | Branch hardening | Adds the opaque branches of the `branch` protection. They are compiled like any other branch. | `Compile/Shaping/Blocks` |
+| 13 | State machines | Gives async and iterator state machines a resumption the engine can enter. | `Front/Cil` |
+| 14 | Fault and finally (`Handlers`) | Rewrites fault clauses as finally clauses with a flag. Moves arguments a finally shares with its try into locals. | `Front/Cil` |
+| 15 | Trampolines | Adds an entry for every method that code outside the engine must still be able to call. | `Front/Cil` |
+| 16 | Static initializers | Rewrites each place that would trigger a `.cctor` to run it lazily on first touch like the CLR does. One cell guards it. | `Compile/Statics` |
 
 Two kinds of reshaping happen later, during lowering. Structs are split into their fields as each block is lowered
 (`Front/Structs`). Reflection over the program's own types is lowered to type identities at each call site
 (`Front/Reflection`).
 
-Steps 14 and 15 depend on which methods end up virtualised. That is only known after compiling. The driver compiles the
+Steps 15 and 16 depend on which methods end up virtualised. That is only known after compiling. The driver compiles the
 whole module and checks whether any static field is used by both a virtualised and a managed method. It compiles again
 with that field's home fixed until nothing changes.
 

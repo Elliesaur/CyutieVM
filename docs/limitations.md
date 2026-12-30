@@ -37,6 +37,7 @@ supported. So is `TryFormat` on `int` and `long`.
   - a span over a single variable that the program writes to, `new Span<T>(ref x)`
   - `MemoryMarshal` and pointers into a span
   - a library with a span in its public API
+  - in a library, a span over a string such as `text.AsSpan()`
 
 ## Collections and LINQ
 

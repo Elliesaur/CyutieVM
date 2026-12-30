@@ -22,7 +22,7 @@ works](#what-works) says what to expect. Run the protected program and compare i
 
 ## Before and after
 
-Here is a method from a tiny console program whose `Main` prints `Calc(3, 4)`. Below it is what dnSpyEx shows after a
+Here is a method from a tiny console program whose `Main` prints `Calc(3, 4)`. Below it is what ILSpy shows after a
 build with the default protections.
 
 ```csharp
@@ -35,8 +35,8 @@ threads compile the engine while the program starts:
 ```csharp
 internal static void bl3a3fda3090eb()
 {
-    wrffa32a5c2b61.cx1b7df8abe9c6 = CultureInfo.CurrentCulture;
-    ja23f6ad078ed7.bn4073a3217aee = CultureInfo.CurrentUICulture;
+    fh8c06ac695152.cx1b7df8abe9c6 = CultureInfo.CurrentCulture;
+    wrffa32a5c2b61.bn4073a3217aee = CultureInfo.CurrentUICulture;
     Thread thread = new Thread(krf22a1fbf1df9.kh827513b14d44, 33554432);
     thread.Start();
     vg53c56f4a02d9.sn1dc6d413fd42();
@@ -44,26 +44,26 @@ internal static void bl3a3fda3090eb()
 }
 ```
 
-`Calc` itself is now one routine among about 400. It is 4,833 bytes of IL. Part of it looks like this, trimmed and with
+`Calc` itself is now one routine among about 400. It is 4,524 bytes of IL. Part of it looks like this, trimmed and with
 comments added:
 
 ```csharp
-long num = (long)sx66789d5e07f2.dm463a4698179e(706UL, A_1);      // a key value the engine wrote at start up
+long num = (long)(mje36ad605a0c1.rx17b2287803eb(706uL, P_1) | 1L);  // a key value the engine wrote at start up
 ...
-if (num16 + num18 != 1272393238913194947UL)                      // stop unless entered at the right place
+if (num25 + num24 != 1272393238913194947L)                          // stop unless entered at the right place
 {
-    throw sx66789d5e07f2.cs2c6f44dd743c(null, 5163564253353833729L, 0L);
+    throw ameb67314a5cea.cs2c6f44dd743c(null, 5163564253353833729L, 0L);
 }
-num18 = dl9f8a129e6367.mv84afe53970a9(1UL, 0UL, A_1);            // take a as a masked word
-num12 = xb70e127e96348.be55974932dffe;                           // and what it is masked with
-num16 = dl9f8a129e6367.mv84afe53970a9(1UL, 1UL, A_1);            // take b
-num19 = wj6ad76dc74cb7.iu1d7356ee423d;
+num24 = klc634ddcf4f4b.vk6d7e21b31819(1uL, 0uL, P_1);               // take a as a masked word
+num18 = jf4a1e3f119771.be55974932dffe;                              // and what it is masked with
+num25 = klc634ddcf4f4b.vk6d7e21b31819(1uL, 1uL, P_1);               // take b
+num22 = an5bc915c7ac26.iu1d7356ee423d;
 ...
-num18 += num16;                                                   // part of a + b
-num12 += num19;
+num24 = (ulong)((long)(num24 + num25) * num * num);                 // part of a + b
+num18 += num22;
 ...
-num18 *= num19;                                                   // part of (a + b) * a
-num16 = num12 * num16;
+num24 *= num22;                                                     // part of (a + b) * a
+num24 = num27 + num24;
 ```
 
 The add and the multiply are still in there. `a` and `b` are each stored as two words: a masked value and its mask. The
@@ -96,7 +96,7 @@ nonces:
 ```
                  --nonce 0011...eeff                        --nonce f0e1...1e0f
   Store          register-file-and-cells                    register-file-and-cells
-  Masking        xor-rotate-per-site                        xor-add-per-site
+  Masking        chain-per-site                             affine-per-site
   Program        program-bodies                             fragmented-blocks
   Control        next-in-host-local-by-computed-offset      next-in-store-by-turned-word
   Activation     answer-on-a-stack                          explicit-frame-band
@@ -313,7 +313,7 @@ Obfuscation makes a program harder to read. Anyone who can run it can eventually
 - The engine is ordinary IL. A .NET emulator can run a protected program without the anti-debug checks noticing.
 - Native code in the process or a changed copy of .NET can read every method as it is compiled. The anti-debug checks
   find the usual ways in. They do not find somebody who hides them.
-- Protected programs are bigger and slower. `Calc` went from 4.6 KB and 47 ms to 571 KB and 142 ms in a default build.
+- Protected programs are bigger and slower. `Calc` went from 4.6 KB and 47 ms to 572 KB and 150 ms in a default build.
   With one level of depth it is 9.3 MB and 0.8 seconds.
 - Stack traces show the engine's methods and not yours.
 - Classes are renamed. Code that prints a type's name prints the new one.

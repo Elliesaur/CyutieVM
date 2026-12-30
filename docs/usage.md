@@ -64,8 +64,8 @@ protected assembly and compare its output with the original's.
 | `--methods T.M,T.M` | whole module | Virtualise only these methods. Not together with `--types`. |
 | `--mark ID` | `anonymous` | The licensee identifier recorded in the watermark and used by the key schedule. |
 | `--nonce HEX` | random | Fix the build nonce. This makes the build reproducible. |
-| `--protections NAME,...` | all | Choose protections. `--list-protections` names them. See [Protections](protections.md). |
-| `--without NAME,...` | none | Leave out these protections and run the others. |
+| `--protections NAME,...` | all | Run only these protections. `--list-protections` names them. See [Protections](protections.md). |
+| `--without NAME,...` | none | Leave out these protections and run the others. `loops`, `paths`, `traps`, `branch` and `integrity` can each be left out alone. |
 | `--rounds N` | 1 | Run the repeatable protections N times. |
 | `--depth D` | 0 | Run the engine inside D more engines. This is expensive. See [depth](protections.md#depth). |
 | `--deepen T.M=L,...` | | Put named methods at a deeper level. |
@@ -166,60 +166,138 @@ with 2 when the licence is not valid or missing and with 1 when the assembly has
 
 ## The config file
 
-`--config` reads the same settings from a TOML file. A build's settings can then be kept with the project. A flag that
-the file also sets is refused. An unknown key is an error.
+`--config` reads settings from a TOML file. A build's settings can then be kept with the project. Every key is optional
+except `schema`. A key left out keeps its default. An unknown key is an error. Under `[depth.level.N]` it is ignored
+instead.
 
 ```toml
 schema = 1
 
-[engine]
-variant = 0
-metamorphic = false
-names = "chosen"
-
 [protections]
 without = ["paths"]
-rounds = 1
 
 [protections.hardening]
 budget = 12
-mba = 32
-constants = 6
-hashed-equality = 4
-
-[depth]
-depth = 0
 
 [anti-debug]
 level = "normal"
 readers = ["debugger", "profiler", "integrity"]
 
+[parser-tricks]
+use = ["loader", "handlers"]
+
 [compile]
 threads = 4
 ```
 
-| Section | Keys |
-|---|---|
-| `[engine]` | `instruction-set`, `nesting`, `variant`, `metamorphic`, `names`, `instrumentation`, `fusion-positions`, `priority`, `permitted-forms`, `levels`, `description`, `opcode-set` |
-| `[protections]` | `plan`, `without`, `rounds`, `disperse`, `opaque-edges`, `round-trip-passes`, and `[protections.hardening]` with `enabled`, `budget`, `mba`, `constants`, `hashed-equality` |
-| `[depth]` | `depth`, `placed`, `offload`, `offload-level`, `level-bodies`, `level-opcodes`, `level` |
-| `[selection]` | `methods`, `types`, `accept-readable` |
-| `[secret]` | `guards`, `unlocks`, `rounds` (the password itself is never read from a file) |
-| `[anti-debug]` | `level`, `readers`, `keyed` |
-| `[compile]` | `threads` |
+An option that has a key in the file is refused beside `--config`, whether the file sets it or not. The others have no
+key and go on the command line next to `--config`. These are the common ones:
 
-`permitted-forms` limits which forms of the generated engine a build may use. It is a table from requirement name to
-a list of form names. A build must leave at least two forms for each requirement unless it fixes one.
+- what a build is: `-o`, `--mark`, `--nonce`, `--emit-recipe`, the licence options and the password in `--secret`
+- how it runs: `--engine`, `--strict-binding`, `--aot` and `--no-compile-ahead`
+- the forms a simplifier removes: `--foldable`
 
-`priority` is `protection` (the default), `balanced` or `speed`. It only matters when the seed picks the
-`program-bodies` form. That form flattens control flow by going back to the dispatcher after every block. Loops are
-several times slower with it than with the other forms.
+### `[protections]`
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `plan` | all | A list of [protections](protections.md#the-protections). `"diversification:3"` runs one three times. `"diversification/engine mba:2"` repeats one stage. | `--protections` |
+| `without` | none | A list of protections to leave out. The others run. A name cannot be in `plan` as well. | `--without` |
+| `rounds` | 1 | How many times every repeatable protection runs. | `--rounds` |
+| `disperse` | 0, or 2 with a variant or a level | The most blocks of a method written twice. | `--disperse` |
+| `opaque-edges` | 45 | The percentage of eligible jumps written as opaque branches. | `--opaque-edges` |
+| `round-trip-passes` | 1 | See [tuning options](#tuning-options). | `--round-trip-passes` |
+
+`[protections.hardening]` holds the limits of the [hardening](cil-to-ir.md#hardening):
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `enabled` | `true` | `false` turns the hardening off. | `--no-harden` |
+| `budget` | 12 | How many times its cheapest form a value may cost. | `--hardening-budget` |
+| `mba` | 32 | The most operators given a keyed form. | `--mba-budget` |
+| `constants` | 6 | The most constants encoded in one routine. | `--constant-budget` |
+| `hashed-equality` | 4 | The most comparisons of a method made on keyed values. | `--hashed-equality-budget` |
+
+### `[anti-debug]` and `[parser-tricks]`
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `anti-debug.level` | off | `light`, `normal` or `heavy`. | `--anti-debug` |
+| `anti-debug.readers` | all | A list of `hooks`, `tracer`, `profiler`, `integrity`, `debugger`, `executor`, `layout` and `cpu`. | `--anti-debug-readers` |
+| `anti-debug.keyed` | none | The full signature of one method. See [keyed methods](protections.md#keyed-methods). | `--anti-debug-keyed` |
+| `parser-tricks.use` | none | A list of tricks and layers or `["all"]`. See [parser tricks](protections.md#parser-tricks). | `--parser-tricks` |
+
+The [traps](protections.md#traps) of anti-debug are a protection. `without = ["traps"]` leaves them out.
+
+### `[engine]`
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `priority` | `protection` | `protection`, `balanced` or `speed`. See below. | |
+| `permitted-forms` | all | A table of the forms a build may use for each requirement. See below. | |
+| `levels` | none | A table of forms fixed for an engine. See below. | |
+| `description` | none | The path of a file that describes one whole engine. It is read relative to the config file. | |
+| `names` | `chosen` | How injected members are named. `chosen` picks random names. `traceable`, `art` and `misleading` are for development and the report says not to ship them. | |
+| `variant` | 0 | Split the program across this many variants. | `--variant` |
+| `metamorphic` | `false` | Records are written back under a new key each time they run. | `--metamorphic` |
+| `instrumentation` | `ignored` | `ignored`, `loud` or `silent`. | `--instrumentation` |
+| `instruction-set` | `machine` | `chosen` stores the program as records. See [instruction sets](instruction-sets.md). | `--instruction-set` |
+| `fusion-positions` | 16 | The most patterns a build learns from its records. | `--fusion-positions` |
+| `nesting` | `forwarded` | `forwarded` or `true`. Bench engine only. | `--nesting` |
+
+`[engine.opcode-set]` limits the instruction set. `withheld` is a list of operations to leave out (`--withhold`) and
+`widest` is the most operations or handlers it may have.
+
+`permitted-forms` and `levels` take the names in [the table of forms](generated-engine.md#the-forms):
+
+```toml
+[engine]
+levels = { "0" = { Program = "fragmented-blocks" } }
+
+[engine.permitted-forms]
+Store = ["host-locals-and-cells", "register-file-and-cells"]
+```
+
+`permitted-forms` has to leave at least two forms for a requirement. `levels` fixes a form instead. Engine 0 is the one
+that runs the program.
+
+`priority` only matters when the seed picks the `program-bodies` form. That form flattens control flow by going back to
+the dispatcher after every block. Loops are several times slower with it than with the other forms.
 
 - `speed` replaces it with one of the faster forms.
 - `balanced` keeps it for most of the program. Most methods that loop or recurse and a few others get a second and
   faster form.
 
 If the config fixes the Program form, `priority` has no effect on it.
+
+### `[depth]`
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `depth` | 0 | How many more engines the engine runs inside. | `--depth` |
+| `placed` | none | A list of methods and their levels: `["MyApp.Licence.Check=1"]`. | `--deepen` |
+| `level-bodies` | 1 | How many handlers each kind of record has. | `--level-bodies` |
+| `level-opcodes` | `encoded` | `encoded` or `canonical`. | `--level-opcodes` |
+| `offload` | none | A string of runtime methods with commas between them. Bench engine only. | `--offload` |
+| `offload-level` | 1 | How many interpreters sit above them. | `--offload-level` |
+
+`[depth.level.N]` sets one level of a build with depth. Level 0 is the outermost. It takes `protections` (a list like
+`plan`), `variant`, `disperse`, `opaque-edges`, `round-trip-passes`, `hardening-budget`, `metamorphic` and `crypto`. The
+last one is `native` or `virtualized` and says whether the level keeps the cryptography as ordinary IL.
+
+### `[selection]`, `[secret]` and `[compile]`
+
+| Key | Default | Value | Option |
+|---|---|---|---|
+| `selection.types` | whole module | A list of types to virtualise. | `--types` |
+| `selection.methods` | whole module | A list of `Namespace.Type.Method` to virtualise. Not together with `types`. | `--methods` |
+| `selection.accept-readable` | none | A list of full signatures. These methods may ship readable beside the engine's copy. The build is refused otherwise. | |
+| `secret.guards` | none | The full signatures of the methods to encrypt with commas between them. | `--secret-guard` |
+| `secret.unlocks` | none | The full signature of the method that takes the password. | `--secret-unlock` |
+| `secret.rounds` | 4096 | The rounds of the key derivation. | `--secret-rounds` |
+| `compile.threads` | half the cores | Worker threads for compiling methods. | `--compile-threads` |
+
+The password itself is never read from a file. A file that contains one is refused.
 
 ## Using the library
 

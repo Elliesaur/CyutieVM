@@ -121,7 +121,13 @@ that point. The set is built with an unbounded activation depth and one host cal
 | Extent and lifetime | Give each value one of four lifetimes (temporary, activation, dynamic, constant) and keep it for exactly that long. | always |
 | Store | Return what was last written to a location. Two locations overlap only where the program says so. | always |
 | Masking | Store values encoded without storing how to decode them. | always |
-| Program | Let the engine recover the program's operations. Each has one effect from a fixed list. | always | | Control | Find the next operation and send jumps to the right place. | always | | Activation | Call part of the program and return from it. Check a limit on nesting. | always (the entry is one activation) | | Boundary | Convert values for .NET and back. | always (the entry is one host call) | | Progress | Behave as the original does. This includes throwing and never ending. | always (no form serves it) | | Identity | Tell a .NET object from an engine address and one type from another without storing names. | the entry takes or returns a reference. Or the code asks a type question, compares references or calls something with a reference in its signature | | Faults | Raise a fault and unwind the calls until a handler accepts it. | a method has a handler or a type has a static constructor. Or an instruction can fault (division, casts, allocation, field and element access, overflow checks, `callvirt`, `throw`) |
+| Program | Let the engine recover the program's operations. Each has one effect from a fixed list. | always |
+| Control | Find the next operation and send jumps to the right place. | always |
+| Activation | Call part of the program and return from it. Check a limit on nesting. | always (the entry is one activation) |
+| Boundary | Convert values for .NET and back. | always (the entry is one host call) |
+| Progress | Behave as the original does. This includes throwing and never ending. | always (no form serves it) |
+| Identity | Tell a .NET object from an engine address and one type from another without storing names. | the entry takes or returns a reference. Or the code asks a type question, compares references or calls something with a reference in its signature |
+| Faults | Raise a fault and unwind the calls until a handler accepts it. | a method has a handler or a type has a static constructor. Or an instruction can fault (division, casts, allocation, field and element access, overflow checks, `callvirt`, `throw`) |
 | Suspension | Stop an activation and resume it later with its state intact. | the code calls an async method builder |
 | Readiness | Keep part of the program locked until its condition is met. | the build stages regions. Password guarded code does this |
 | Isolation | Give each entry its own state where two may run at once. | the assembly's code may be entered from two threads at once |
@@ -332,8 +338,9 @@ type in the module. The order matters. The comments in `Emit` say where.
 12. Write the method that reads the whole image. The image writer fills in what each reading is compared with once the
     file is laid out. Members of the cloned algorithms that nothing calls are then removed.
 
-`MeaningTarget` is a second `IEngineTarget` that writes a reader as meaning programs instead of IL. A self check
-runs those programs to confirm a reader does what its form declares.
+`MeaningTarget` is a second `IEngineTarget` that writes meaning programs instead of IL. `PathChecks` runs a small
+dispatch written that way before a build writes one whose numbers depend on the path. It confirms that only the right
+paths are accepted. The unit tests check the masked arithmetic the same way.
 
 ### Variants
 
@@ -387,8 +394,8 @@ sets and fusion](instruction-sets.md) describes the record format, the dispatch 
   `OperatingSystem.IsWindows()`. `ProcessMaps` lists the memory of the process and `ProcessMemory` reads it. A strict
   build decides the system at build time (`SystemBranches`) and leaves the other one out. Nobody can change the answer
   while the program runs.
-- `WrittenCode` compares the compiled code between looks. `SeenHeap` knows what the runtime itself may change in one heap.
-  What the system remembers about writes in between comes from `CodeFile` on Linux and `SharedPages` on Windows.
+- `WrittenCode` compares the compiled code between looks. `SeenHeap` knows what the runtime itself may change in one
+  heap. What the system remembers about writes in between comes from `CodeFile` on Linux and `SharedPages` on Windows.
 - `LateNumbers` has some routines work their numbers out each time they run. The numbers come from a reading and from
   looks made at that moment. It is in every strict build and every build that looks at the process. It does not depend
   on the system.
@@ -401,9 +408,6 @@ sets and fusion](instruction-sets.md) describes the record format, the dispatch 
 - `OfferReadings` takes values out of the [parser tricks](protections.md#parser-tricks). A trick offers the signature of
   a row, bytes of the metadata, the code of a method or what a method returns. `RuntimeFacts` asks the runtime for it.
   Every trick is read before any is read twice.
-- `LateMethods` makes the numbers of some routines wrong in the file. `LateCode` in the runtime project corrects them
-  while each routine is compiled. This happens before anything else in the module runs. Each routine has a reading of
-  its own as part of its key.
 - `ImageFold` hashes everything from the .NET header to the end of the metadata. Some of the readings add the hash. The
   image writer fills its slots last because it covers every other slot.
 - `NameFold` hashes the artifact's string heap and refuses a run whose names differ from the ones written. The names

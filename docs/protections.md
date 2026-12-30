@@ -11,7 +11,7 @@ A protection is a named step. It has a phase, a rank, stages and a list of prote
 
 | Phase | Acts on |
 |---|---|
-| Program | the assembly being protected, before any method body is read |
+| Program | the assembly being protected, before its methods are compiled |
 | Runtime | the engine and runtime code the build injects, after the backend has written it |
 
 | Rank | What it changes |
@@ -67,7 +67,9 @@ Naming no protections runs all of them once. `--protections branch,naming` runs 
 `name/stage:times` runs one stage of a repeatable protection several times each time it runs.
 
 `--without loops,paths` runs everything except the named ones. In a config file this is `without = ["loops", "paths"]`
-under `[protections]`. A build is refused when another protection needs one that was left out.
+under `[protections]`. `loops`, `paths`, `traps`, `branch` and `integrity` can each be left out alone. The others follow
+one another. A build is refused when it leaves one out and keeps a protection that has to follow it. The message names
+both.
 
 ### Loops and paths
 
@@ -241,8 +243,9 @@ The engine looks for a debugger as well and is not quiet about it. The traps com
 debugger from the engine. The two look for it in different ways.
 
 `light` sets up to 2 traps, `normal` up to 6 and `heavy` up to 16. At most a third of them are in code that repeats. The
-build report says how many there are. `--without traps` leaves them out. Every reader is then loud. A build with
-`--anti-debug-keyed` has no traps because its decoys do the same job.
+build report says how many there are. `--without traps` leaves them out. Every reader is then loud. The same goes for a
+program with no number a trap could sit on. A build with `--anti-debug-keyed` has no traps because its decoys do the
+same job.
 
 ### Keyed methods
 

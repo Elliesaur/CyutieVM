@@ -40,8 +40,8 @@ through other forms.
 
 This section follows one method through the generated engine's three paths. The excerpts are real output. The sample was
 protected with `--nonce 00112233445566778899aabbccddeeff` and `names = "traceable"`. That setting keeps the name each
-engine routine was declared with. A normal build gives every routine a random name. `Calc` is marked `NoInlining` to
-keep it out of `Main`.
+engine routine was declared with. A normal build gives every routine a random name. The Masking form was fixed as
+`xor-rotate-per-site`. `Calc` is marked `NoInlining` to keep it out of `Main`.
 
 ```csharp
 static long Calc(long a, long b) => (a + b) * a;
@@ -61,39 +61,39 @@ builds print the same output as the original.
 
 ### Host IL forms (`program-bodies`)
 
-`Calc` becomes the routine `holdsBlocks1_0`, 1,667 bytes of IL (632 instructions). This is the decompiled routine,
-condensed and with readable names for the key reads and masks:
+`Calc` becomes the routine `holdsBlocks1_0`, 4,618 bytes of IL. This is the decompiled routine, condensed and with
+readable names for the key reads and masks:
 
 ```csharp
-// 1. Read three key values the engine wrote at start up. The keyed protections may spend calls on them here because
-//    the routine runs once each time Calc is called.
-long k1 = hostReadsAConstant(700, state), k2 = hostReadsAConstant(700, state), k3 = hostReadsAConstant(704, state);
+// 1. Read key values the engine wrote at start up. Some of them hide the routine's own constants.
+long k1 = hostReadsAConstant(706, state), k2 = hostReadsAConstant(710, state), k3 = hostReadsAConstant(711, state);
 
-// 2. Refuse to run unless entered at the right position. The position is picked by the seed.
-ulong k = unmask(readsAConstantFromCells(705, state), keyWords[27]);
-if (mixed(position, k) != 1272393238913194947L) throw refusal(3972765759289540896L + k2);
+// 2. Read the running assembly in three ways. What they return is kept masked with an address of this run.
+long r1 = ..., r2 = ..., r3 = ...;
 
-// 3. Take the arguments. Each is stored masked and unmasked with a key value set at start up.
-ulong a = activationTakes(1, 0, state) ^ keyA;
-ulong b = activationTakes(1, 1, state) ^ keyB;
+// 3. Refuse to run unless entered at the right position. The position is picked by the seed.
+ulong k = unmask(readsAConstantFromCells(705, state), keyWords[3]);
+if (mixed(position, k) != 1272393238913194947) throw refusal(5163564253353833729);
 
-// 4. Re-mask from temporary 7 on with 0 to 3 writes. The count comes from a stack address and varies per run. Its
-//    random word is multiplied by an odd key value and its inverse and stepped by a keyed multiplier.
+// 4. Take the arguments. Each arrives as two words: a masked value and its mask.
+ulong a = activationTakes(1, 0, state), aMask = maskLeftBehind;
+ulong b = activationTakes(1, 1, state), bMask = maskLeftBehind;
 
-// 5. Add. The result is masked for its site (xor, rotate by a key-derived amount, add), written to register 6,
-//    read back and unmasked. The location of b is a sum with a key value. So is the 6.
-ulong t = activationHolds(0, 4294967296, state) ^ keyH0;
-t += activationHolds(1, -1190798489769325537L + k2, state) ^ keyH1;
-writes1(0, -1190798494064292827L + k2, maskSite6(t), state);
-t = unmaskSite6(reads1(0, 0x54723C26CA6355F7L ^ k3, state));
+// 5. Write 0 to 3 extra values from temporary 7 on. The count comes from a stack address and varies per run.
 
-// 6. Multiply. The result is masked the same way through register 15.
-t *= activationHolds(0, 4294967297, state) ^ keyH2;
-writes2(0, 15, maskSite15(t), state);
-t = unmaskSite15(reads2(0, 15, state));
+// 6. Add. The masks change from exclusive or to addition and back. A fresh random word goes into each change.
+sum = aWord + bWord; sumMask = aMask + bMask;
 
-// 7. Return the result through the Activation form. Then return the next position.
-activationAnswers(t ^ keyR, 1, state);
+// 7. Mask the result for its site (xor, rotate by a key-derived amount, add), write it to register 6 and read it back.
+writes1(0, 6, maskSite6(sum, sumMask), state);
+ulong t = unmaskSite6(reads1(0, 6, state));
+
+// 8. Multiply. Each word of one side meets each word of the other. The result goes through register 15.
+product = tWord * aWord + tWord * aMask + tMask * aWord - ...; productMask = tMask * aMask - ...;
+writes2(0, 15, maskSite15(product, productMask), state);
+
+// 9. Return the result through the Activation form. Then return the next position.
+activationAnswers(unmaskSite15(reads2(0, 15, state)) ^ ..., 1, state);
 activationLeaves(state);
 return 2451449130;
 ```
@@ -104,7 +104,7 @@ There are no opcodes here. The method is still well hidden:
 - No value is stored in the clear. Arguments, temporaries and results are masked with key values derived from the seed.
   Each site has its own way of masking. The `integrity` protection is on by default. It also masks the program's
   constants with readings of the assembly. They are only right in an unpatched one.
-- The `+` and `*` are visible. The values they read are not. An analyst needs the keys to get those.
+- Additions and multiplications are visible. They work on masked words and most of them only keep the masks right.
 - Every store goes through the build's Store and Activation forms. Their shape, register count and band layout differ
   from build to build.
 - Extra writes whose count changes from run to run make two traces of the same call differ.
@@ -113,27 +113,29 @@ There are no opcodes here. The method is still well hidden:
 
 `Calc` becomes the block routine `runsBlocks1_0` and three records. `holdsAProgram1` writes the records when the engine
 starts. There are 18 words in three records of six. Each word is the xor of a stored word and a keystream. A multiply
-and add advance the keystream word by word. The routine computes the base address of the records from a key value. The
+and add advance the keystream word by word. A reading of the assembly hides the address the records are written to. The
 block routine checks its entry position as above. It then handles each operation at its record position (18, 24 and 30):
 
 ```csharp
-long k1 = hostReadsAConstant(700, state);                                   // a key value read on entry
+long k1 = hostReadsAConstant(705, state);                                   // a key value read on entry
 ...                                                                         // the entry check as above
-state.at = 18;
-if (recoversAnOperation_s0(18, state) != 2231230128363366824L) throw ...;   // checks the head
-ulong x = placementFinds0_0(18, 0, state) ^ keyX;                           // operands found through the record
-ulong y = placementFinds0_0(18, 1, state) ^ keyY;
-placementHolds0_0(18, (x + y) ^ keyS, state);                               // result written through the record
+landsAt(18, state);
+if (recoversAnOperation_s0(18, state) != 2231230128363366824) throw ...;    // checks the head
+ulong x = placementFinds0_0(18, 0, state), xMask = maskLeftBehind;          // operands found through the record
+ulong y = placementFinds0_0(18, 1, state), yMask = maskLeftBehind;
+...                                                                         // the sum on masked words as above
+placementHolds0_0(18, sum ^ sumMask ^ keyS, state);                         // result written through the record
 
-state.at = -1190798494064292809L + k1;                                      // 24 as a sum with the key value
-if (recoversAnOperation_s0(24, state) != 2231230128363366762L) throw ...;
-ulong p = placementFinds0_0(24, 0, state) ^ keyP;
-ulong q = placementFinds0_0(24, 1, state) ^ keyQ;
-placementHolds0_0(24, (p * q) ^ keyR, state);
+landsAt(24, state);
+if (recoversAnOperation_s0(24, state) != 2231230128363366762) throw ...;
+ulong p = placementFinds0_0(24, 0, state), pMask = maskLeftBehind;
+ulong q = placementFinds0_0(24, 1, state), qMask = maskLeftBehind;
+...                                                                         // the product
+placementHolds0_0(24, product ^ productMask ^ keyR, state);
 
-state.at = 30;
-if (recoversAnOperation_s0(30, state) != 1040431634299074134L + k1) throw ...;    // this head is keyed
-activationAnswers(placementFinds0_0(30, 0, state) ^ keyT, 18, state);
+if (recoversAnOperation_s0(30, state) != 5265247377036029856 + k1) throw ...;    // this head is keyed
+activationAnswers(placementFinds0_0(30, 0, state) ^ ..., 18, state);
+activationLeaves(state);
 return 4182;                                                                // the next position
 ```
 
@@ -149,7 +151,7 @@ fail.
 
 ```csharp
 // Fetch: hash the position to an entry of the program's table.
-ulong entry = 652 + (((position ^ 0x61AAF05CA85ED241) * -5961226238195791417) >> 61);
+ulong entry = 652 + (((position ^ 0x07947013567B378C) * -4371340776765021053) >> 61);
 ulong record = placementFinds0(3, entry, state) ^ unmaskFor(entry) ^ 0x8D70FA48C0A824A5;
 return programExecutes(record, position, 0, state);
 ```
@@ -157,36 +159,43 @@ return programExecutes(record, position, 0, state);
 ```csharp
 // Decode and dispatch: unmask the head, mix it under a key and pick a handler.
 ulong head = keyedMix(placementFinds0(3, record, state) ^ ...);
-return head switch                 // one handler for each kind the program uses
+if (head < 3634270370447342623)
 {
-    149822058081941236uL => kindHandled0(record, position, key, state),    // Main's call of Calc
-    16503550988026379164uL => kindHandled3(record, position, key, state),  // Calc's add
-    4084668333907395036uL => kindHandled2(record, position, key, state),   // a return
-    14167850474239574672uL => kindHandled1(record, position, key, state),  // Main's host call
-    12136377425876545164uL => kindHandled4(record, position, key, state),  // Calc's multiply
-    _ => throw ...,                // an unknown head is refused
-};
+    if (head == 2656731492906589206) return kindHandled1(record, position, key, state);    // Main's host call
+    if (head == 3523951931409552704) return kindHandled2(record, position, key, state);    // a return
+}
+else if (head < 14399121295637177299)
+{
+    if (head == 3634270370447342623) return kindHandled0(record, position, key, state);    // Main's call of Calc
+    if (head == 10834258739787005537) return kindHandled3(record, position, key, state);   // Calc's add
+}
+else if (head == 14399121295637177299)
+{
+    return kindHandled4(record, position, key, state);                                     // Calc's multiply
+}
+throw ...;                                                                                 // an unknown head
 ```
 
-With five handlers the tree is a single switch. With `level-bodies = 3` the same build has 15 and the switch becomes a
-tree of range comparisons with small switches at its leaves.
+Some of the numbers are written as a sum or an exclusive or with a reading of the assembly. With `level-bodies = 3` the
+same build has 15 handlers and a deeper tree.
 
 Each handler reads its record's fields in an order of its own. It unmasks every field with a constant of its own and a
 multiple of the record's key. This is the multiply handler, condensed:
 
 ```csharp
-ulong f2 = placementFinds0(3, record + 2, state) ^ fieldMask(record + 2) ^ 0x526A1ECE64DCBFE0 ^ key * 269265319306939649;
-ulong f5 = placementFinds0(3, record + 5, state) ^ fieldMask(record + 5) ^ 0x2415EB6723B1185E ^ key * ...;
-...                                // fields 4, 7, 1, 3 and 6 in that order
-ulong product = placementFinds0(f2, f5, state) ^ ...;   // first operand from where fields 2 and 5 say
-product *= placementFinds0(f4, f7, state) ^ ...;        // second operand from fields 4 and 7
-placementHolds(f1, f3, product ^ ..., state);           // result to where fields 1 and 3 say
-state.next = f6;                                         // next position from the record
+ulong f1 = placementFinds0(3, record + 1, state) ^ fieldMask(record + 1) ^ 0xD94D1C941F395E26 ^ key * 4147923662569...;
+ulong f6 = placementFinds0(3, record + 6, state) ^ fieldMask(record + 6) ^ 0x03A067883FF5CBD5 ^ key * 4456940993775...;
+...                                // fields 5, 2, 7, 4 and 3 in that order
+ulong x = placementFinds0(f1, f6, state);               // first operand from where fields 1 and 6 say
+ulong y = placementFinds0(f5, f2, state);               // second operand from fields 5 and 2
+...                                                     // the product on masked words
+placementHolds0(f7, f4, product ^ ..., state);          // result to where fields 7 and 4 say
+state.next = f3;                                        // next position from the record
 return position;
 ```
 
-The handler for `Calc`'s add is larger. It has 143 lines and the multiply has 90. The first operation of a program also
-takes its arguments. The return handler returns through the Activation form like the other paths.
+The handler for `Calc`'s add is larger. It has 293 lines of C# and the multiply has 229. The first operation of a
+program also takes its arguments. The return handler returns through the Activation form like the other paths.
 
 ## The bench engine's instruction set
 
