@@ -22,6 +22,10 @@ It is built on [AsmResolver](https://github.com/Washi1337/AsmResolver) and [Echo
 This is a preview, version 0.1.0-preview.1. It is ready to try on small and medium console programs. [What
 works](#what-works) says what to expect. Run the protected program and compare it with the original before you ship it.
 
+## See it in action
+
+https://github.com/user-attachments/assets/7064ba9e-ae6a-49d2-969d-a15ee9a8d814
+
 ## So how is this different from other .NET VMs?
 
 CyutieVM is ... cute!
