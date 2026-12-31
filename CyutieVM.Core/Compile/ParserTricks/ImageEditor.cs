@@ -43,7 +43,7 @@ internal sealed class ImageEditor
     private readonly List<byte> _strings;
     private readonly int _programTypes;
     private readonly List<TrickOffer> _offers = [];
-    private readonly List<Action> _afterLayout = [];
+    private readonly List<Action<BuiltImage>> _afterLayout = [];
     private string _trick = string.Empty;
     private bool _wideBlobs;
 
@@ -177,15 +177,15 @@ internal sealed class ImageEditor
         Offer(OfferKind.Bytes, bytes);
     }
 
-    /// <summary>Has something done to the rows once every address in the file is settled.</summary>
-    public void AfterLayout(Action change)
+    /// <summary>Has something done to the image once every address in the file is settled.</summary>
+    public void AfterLayout(Action<BuiltImage> change)
     {
         _afterLayout.Add(change);
     }
 
-    public void Finish()
+    public void Finish(BuiltImage image)
     {
-        foreach (var change in _afterLayout) change();
+        foreach (var change in _afterLayout) change(image);
     }
 
     public MetadataTable<TRow> Rows<TRow>()

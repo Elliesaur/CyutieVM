@@ -66,6 +66,13 @@ internal sealed class BuiltImage
         _file.UpdateHeaders();
     }
 
+    /// <summary>Replaces bytes in the finished file.</summary>
+    public void Patch(uint rva, byte[] bytes)
+    {
+        var section = FindSection(rva, rva + (uint)bytes.Length);
+        section.Contents = section.Contents!.AsPatchedSegment().Patch(rva - section.Rva, bytes);
+    }
+
     public uint RowOf(IMetadataMember member)
     {
         return Result.TokenMapping[member].Rid;

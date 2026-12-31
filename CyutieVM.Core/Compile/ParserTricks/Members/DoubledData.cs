@@ -41,7 +41,7 @@ internal sealed class DoubledData : ImageTrick
 
         var others = Enumerable.Range(0, rows.Count).Where(at => !right.Contains(at))
             .ToDictionary(at => at, _ => data[image.Random.Next(data.Length)].Data);
-        image.AfterLayout(() =>
+        image.AfterLayout(_ =>
         {
             foreach (var (at, other) in others) rows[at] = new FieldRvaRow(new OtherData(other), fields[at]);
         });

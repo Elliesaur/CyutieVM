@@ -27,7 +27,10 @@ internal sealed class ImageFold
     /// <summary>The offset of the slot that holds the address of the .NET header in the image.</summary>
     private const int HeaderRvaAt = CorrectionAt + sizeof(ulong);
 
-    private const int SlotBytes = HeaderRvaAt + sizeof(ulong);
+    /// <summary>The offset of the slot that holds the size the .NET header gives for itself.</summary>
+    private const int HeaderSizeAt = HeaderRvaAt + sizeof(ulong);
+
+    private const int SlotBytes = HeaderSizeAt + sizeof(ulong);
 
     /// <summary>The bytes that choose which forms are used. Their constants follow.</summary>
     private const int FormsAt = 2 * sizeof(uint);
@@ -114,7 +117,8 @@ internal sealed class ImageFold
         owner.Methods.Add(read);
 
         return new ImageFold(
-            slots, known, read, ImageLimit.Declare(target, slots, 0, HeaderRvaAt), value, keeps, tells);
+            slots, known, read, ImageLimit.Declare(target, slots, 0, HeaderRvaAt, HeaderSizeAt), value,
+            keeps, tells);
     }
 
     /// <summary>
@@ -186,6 +190,10 @@ internal sealed class ImageFold
         var hash = Hash(content[after..], Hash(content[..at], Basis));
         BinaryPrimitives.WriteUInt64LittleEndian(slots[CorrectionAt..], hash ^ Value);
         BinaryPrimitives.WriteInt64LittleEndian(slots[HeaderRvaAt..], headerRva);
+
+        // The content starts with the header and the header starts with its size.
+        BinaryPrimitives.WriteInt64LittleEndian(
+            slots[HeaderSizeAt..], BinaryPrimitives.ReadUInt32LittleEndian(content));
     }
 
     /// <summary>Hashes a range of at least eight bytes as the artifact does.</summary>

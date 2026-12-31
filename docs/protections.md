@@ -434,10 +434,11 @@ use = ["all"]
 | `handlers` | how it reads exception tables |
 | `bodies` | how it reads and decompiles code |
 
-The tricks need the [`integrity`](#integrity) protection. Its readings cover the bytes every trick is made of. The
-engine also takes numbers out of the tricks as it runs. They are readings of their own and mask the numbers of your
-program [like all others](#every-value-is-used-again). A signature one of them added and what one of its methods returns
-are examples. Removing or repairing a trick changes those numbers and the program computes with wrong ones.
+The tricks need the [`integrity`](#integrity) protection. Its readings cover the bytes of every trick but
+`shared-resources`. The engine also takes numbers out of the tricks as it runs. They are readings of their own and mask
+the numbers of your program [like all others](#every-value-is-used-again). A signature one of them added and what one of
+its methods returns are examples. Removing or repairing a trick changes those numbers and the program computes with
+wrong ones.
 
 `all` leaves out the tricks that stop `Assembly.GetTypes` in the program itself: `alternating-fields`, `deep-array`,
 `expanding-static`, `long-inheritance`, `missing-interface`, `referenced-override` and `reversed-fields`. It also leaves
@@ -462,6 +463,8 @@ one of the two `module-arity` and `module-depth` tricks.
 | Trick | Layer | Acts on | Stops a tool from |
 |---|---|---|---|
 | `runtime-version` | loader | the version text | opening |
+| `header-size` | loader | the .NET header | identifying |
+| `shared-resources` | loader | Windows resources | identifying |
 | `framework-short` | loader | the target framework | opening |
 | `framework-version` | loader | the target framework | opening |
 | `framework-long` | loader | the target framework | opening |

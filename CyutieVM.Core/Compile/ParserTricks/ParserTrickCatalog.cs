@@ -32,6 +32,8 @@ internal static class ParserTrickCatalog
         new DoublingParameters(),
 
         new RuntimeVersion(),
+        new HeaderSize(),
+        new SharedResources(),
         new TargetFramework("framework-short", [1]),
         new TargetFramework("framework-version", EncodeAttribute(".NETCoreApp,Version=v99999999999.0")),
         new TargetFramework("framework-long", EncodeAttribute(new string('a', 300000))),

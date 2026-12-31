@@ -11,15 +11,14 @@ namespace CyutieVM.Core.Generate.Emit.Keys;
 /// </summary>
 internal static class ImageLimit
 {
-    private const int HeaderBytes = 72;
-
     // The header has an address and a size at each. Both are zero if the image has no resources.
     private const int MetadataAt = 8;
 
     private const int ResourcesAt = 24;
 
     /// <summary>Declares the method that returns the first address past the metadata and the resources.</summary>
-    public static MethodDefinition Declare(IlTarget target, FieldDefinition slots, int headerAt, int headerRvaAt)
+    public static MethodDefinition Declare(
+        IlTarget target, FieldDefinition slots, int headerAt, int headerRvaAt, int headerSizeAt)
     {
         var owner = target.Holder;
         var corlib = owner.DeclaringModule!.CorLibTypeFactory;
@@ -45,7 +44,7 @@ internal static class ImageLimit
         // If the header was moved no range fits and every reading is wrong.
         var states = new CilInstruction(CilOpCodes.Nop);
         Read(il, header, 0, CilOpCodes.Ldind_U4);
-        il.Add(CilOpCodes.Ldc_I8, (long)HeaderBytes);
+        Read(il, at, headerSizeAt, CilOpCodes.Ldind_I8);
         il.Add(CilOpCodes.Beq, new CilInstructionLabel(states));
         il.Add(CilOpCodes.Ldloc, at);
         il.Add(CilOpCodes.Ret);

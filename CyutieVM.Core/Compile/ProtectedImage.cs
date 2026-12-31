@@ -54,7 +54,7 @@ internal sealed class ProtectedImage
             image.Result.ConstructedImage!, prepared!, image.RowOf, reading?.Described ?? [],
             reading?.Attributed ?? []);
         image.LayOut();
-        edited?.Finish();
+        edited?.Finish(image);
 
         return new ProtectedImage(image, reading, edited).Fill(table, names);
     }

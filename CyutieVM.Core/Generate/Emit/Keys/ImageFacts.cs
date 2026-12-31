@@ -124,6 +124,12 @@ internal sealed class ImageFacts
         return new TrickValue(new MetadataToken(TableIndex.Method, row).ToInt32(), numbers);
     }
 
+    /// <summary>Returns the size the .NET header gives for itself.</summary>
+    public TrickValue HeaderSize(uint size)
+    {
+        return Before(_built.ConstructedImage!.DotNetDirectory!.Rva, BitConverter.GetBytes(size));
+    }
+
     /// <summary>Returns the bytes of a row and where they lie in the metadata.</summary>
     public TrickValue Row(MetadataToken row)
     {
