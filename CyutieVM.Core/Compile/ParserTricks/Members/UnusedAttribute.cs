@@ -13,9 +13,11 @@ internal sealed class UnusedAttribute : ImageTrick
     {
     }
 
-    public UnusedAttribute(string name, Func<ImageEditor, byte[]> constructor, byte[] value)
+    public UnusedAttribute(
+        string name, Func<ImageEditor, byte[]> constructor, byte[] value, bool keepsReflection = true)
     {
         Name = name;
+        KeepsReflection = keepsReflection;
         _constructor = constructor;
         _value = value;
     }
@@ -23,6 +25,8 @@ internal sealed class UnusedAttribute : ImageTrick
     public override string Name { get; }
 
     public override ParserTrickLayer Layer => ParserTrickLayer.Members;
+
+    public override bool KeepsReflection { get; }
 
     public override void Apply(ImageEditor image)
     {

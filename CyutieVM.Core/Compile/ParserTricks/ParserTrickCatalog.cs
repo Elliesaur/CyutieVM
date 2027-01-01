@@ -72,7 +72,7 @@ internal static class ParserTrickCatalog
         new UnusedAttribute("attribute-depth", [0x20, 0x01, 0x01, 0x1C], CreateDeepValue(20000)),
         new UnusedAttribute("attribute-name-depth", TakeType, CreateDeepName(60000)),
         new UnusedAttribute("attribute-enum", TakeMissingEnum, [1, 0, 5, 0, 0, 0, 0, 0]),
-        new UnusedAttribute("attribute-own-enum", TakeOwnEnum, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        new UnusedAttribute("attribute-own-enum", TakeOwnEnum, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], false),
         new UnusedAttribute("attribute-arity", TakeType, EncodeAttribute("A`999999999")),
         new UnusedAttribute("attribute-parameter", [0x20, 0x01, 0x01, 0x13, 0xDF, 0xFF, 0xFF, 0xFF], [1, 0, 0, 0]),
         new UnusedAttribute("attribute-prolog", NoArguments, [2, 0, 0, 0]),

@@ -440,10 +440,10 @@ the numbers of your program [like all others](#every-value-is-used-again). A sig
 its methods returns are examples. Removing or repairing a trick changes those numbers and the program computes with
 wrong ones.
 
-`all` leaves out the tricks that stop `Assembly.GetTypes` in the program itself: `alternating-fields`, `deep-array`,
-`expanding-static`, `long-inheritance`, `missing-interface`, `referenced-override` and `reversed-fields`. It also leaves
-out `shared-attribute-names`. That one stops the program from reading its own assembly attributes. Name those to use
-them.
+`all` leaves out the tricks that stop `Assembly.GetTypes` in the program itself: `alternating-fields`,
+`attribute-own-enum`, `deep-array`, `expanding-static`, `long-inheritance`, `missing-interface`, `referenced-override`
+and `reversed-fields`. It also leaves out `shared-attribute-names`. That one stops the program from reading its own
+assembly attributes. Name those to use them.
 
 With `all`, an assembly grows by about 16 MB. Tools you use on the protected assembly fail in the same way. Other
 projects cannot reference it. It cannot be trimmed or compiled ahead of time. The tricks stop tools from opening the
