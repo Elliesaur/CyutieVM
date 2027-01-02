@@ -30,6 +30,13 @@ internal static class AlgorithmPrimitives
         return target.DeclareHostCall(shape.Name, shape.Result, shape.Parameters);
     }
 
+    /// <summary>Returns a primitive and declares it if nothing else in the engine did.</summary>
+    public static ApiMethod Use(IEngineTarget target, string name)
+    {
+        return target.HostCalls.FirstOrDefault(call => string.Equals(call.Name, name, StringComparison.Ordinal))
+               ?? Declare(target, name);
+    }
+
     public static ApiMethod Shaped(string name)
     {
         foreach (var hostCall in Every)

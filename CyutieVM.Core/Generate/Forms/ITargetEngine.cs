@@ -23,6 +23,9 @@ internal interface ITargetEngine
     /// </summary>
     IdentityRegister? Numbering { get; }
 
+    /// <summary>Gives the engine the types that share a base or an interface before anything is lowered.</summary>
+    void Relate(Func<TypeFamilies> families);
+
     IFormGeometry GeometryOf(StaticLayout statics, CallConvention? convention);
 
     IFormGeometry GeometryOf(StaticLayout statics, CallConvention? convention, IdentityRegister? numbering);

@@ -60,7 +60,8 @@ internal sealed partial class Compiler
             "inlines " + (inlining is not null),
             "accepts " + accepts.MethodWithoutProgram + " " + accepts.WordBody + " "
             + accepts.UnprovenRefCanLeave + " " + accepts.AddressCheckRaises,
-            "frames " + accepts.CollectorReadsFrames);
+            "frames " + accepts.CollectorReadsFrames,
+            "families " + _engine.Numbering?.Tags?.Print);
     }
 
     private string SpecializedText()

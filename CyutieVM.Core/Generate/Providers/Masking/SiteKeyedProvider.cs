@@ -36,6 +36,9 @@ internal abstract class SiteKeyedProvider : IMaskingForm
     public IReadOnlyList<FormNeed> Requires { get; } =
         [new FormNeed(Requirement.Seed, MaskingSites.DerivesWords)];
 
+    /// <summary>Gets the classes whose masks fold the value of the run.</summary>
+    protected virtual IReadOnlyList<LifetimeClass> RunKeyedClasses => MaskingSites.RunKeyed;
+
     public abstract FormChoice Choose(ulong seed, FormDescription chosenSoFar);
 
     public IReadOnlyList<(long Slot, long Ordinal)> GetRelationValues(FormParameters parameters)
@@ -52,14 +55,16 @@ internal abstract class SiteKeyedProvider : IMaskingForm
         return MaskingSites.Covers(lifetime, parameters);
     }
 
+    public virtual bool Recoats => false;
+
     public IReadOnlyList<long> RunKeyedSlots(FormParameters parameters)
     {
-        return [.. MaskingSites.RunKeyed.Select(StoredClasses.Ordinal)];
+        return [.. RunKeyedClasses.Select(StoredClasses.Ordinal)];
     }
 
     public bool RunKeys(LifetimeClass lifetime, FormParameters parameters)
     {
-        return MaskingSites.RunKeyed.Contains(lifetime);
+        return RunKeyedClasses.Contains(lifetime);
     }
 
     public long Mask(long meant, ValuePlacement at, SeedWords words, FormParameters parameters)

@@ -1,3 +1,4 @@
+using System.Numerics;
 using CyutieVM.Core.Generate.Emit.Masked;
 using CyutieVM.Core.Generate.Meaning;
 
@@ -28,6 +29,8 @@ internal sealed partial class ProgramDriver
             MeaningEffect.Xor => masked.Xor(parts[0], parts[1]),
             MeaningEffect.Complement => masked.Not(parts[0]),
             MeaningEffect.ShiftLeft or MeaningEffect.ShiftRight => ShiftMasked(masked, operation, parts[0], words[1]),
+            MeaningEffect.Divide or MeaningEffect.Remainder =>
+                DivideMasked(masked, operation, parts[0], words[1], to),
             MeaningEffect.Select => masked.Select(IsSet(words[0]) ?? words[0], parts[1], parts[2], to),
             _ => null
         };
@@ -96,6 +99,17 @@ internal sealed partial class ProgramDriver
         };
     }
 
+    private MaskedWord DivideMasked(
+        MaskedArithmetic masked, MeaningOp operation, MaskedWord dividend, MeaningValue divisor, ValueCode to)
+    {
+        var keepsRemainder = operation.Effect is MeaningEffect.Remainder;
+
+        return divisor.Lifetime is LifetimeClass.Constant && BitOperations.IsPow2(divisor.Bits)
+            ? masked.DivideByPower(
+                dividend, BitOperations.TrailingZeroCount(divisor.Bits), operation.ReadsSigned, keepsRemainder, to)
+            : masked.Divide(dividend, masked.Open(MaskedOf(divisor)), operation.ReadsSigned, keepsRemainder, to);
+    }
+
     private MaskedWord ShiftMasked(MaskedArithmetic masked, MeaningOp operation, MaskedWord word, MeaningValue by)
     {
         var target = _build.Target;
@@ -150,6 +164,11 @@ internal sealed partial class ProgramDriver
                 MeaningEffect.Xor,
                 WordMasks.Word,
                 [mask, _build.Target.Constant(WordMasks.Word, unchecked((long)parts.Code.Constant))]));
+    }
+
+    private MaskedArithmetic? StartMasks(MeaningValue word)
+    {
+        return StartMasks([word]);
     }
 
     private MaskedArithmetic? StartMasks(IReadOnlyList<MeaningValue> words)
@@ -226,6 +245,18 @@ internal sealed partial class ProgramDriver
     private MeaningValue Whole(MaskedWord word)
     {
         return word.Mask is { } mask ? _build.Target.Split(word.Masked, mask, word.Code) : word.Masked;
+    }
+
+    /// <summary>Writes a constant as two halves that are drawn for the place it is used at.</summary>
+    private MeaningValue Apart(long constant)
+    {
+        var target = _build.Target;
+        if (_masks is not { } masks) return target.Constant(WordMasks.Word, constant);
+
+        var half = unchecked((long)masks.DrawFixed());
+
+        return target.Split(
+            target.Constant(WordMasks.Word, constant ^ half), target.Constant(WordMasks.Word, half));
     }
 
     private MeaningValue Opposite(MeaningValue answer)

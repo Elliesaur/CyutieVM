@@ -6,63 +6,107 @@ namespace CyutieVM.Core.Generate.Emit.Analysis;
 /// <summary>Reads which locals are written on every path to an instruction.</summary>
 internal sealed class LocalAssignment
 {
-    private readonly ulong[]?[] _before;
+    private readonly BodyFlow _flow;
     private readonly bool[] _addressed;
+    private readonly int[] _startOf;
+    private readonly Dictionary<int, ulong[]> _before = [];
+    private readonly ulong[] _written;
+    private int _writtenAt = -1;
 
     public LocalAssignment(CilMethodBody body)
     {
-        var flow = new BodyFlow(body);
-        _before = new ulong[flow.Count][];
+        _flow = new BodyFlow(body);
         _addressed = new bool[body.LocalVariables.Count];
+        _startOf = new int[_flow.Count];
+        _written = new ulong[_flow.Words];
 
         foreach (var instruction in body.Instructions)
             if (instruction.OpCode.Code is CilCode.Ldloca or CilCode.Ldloca_S)
                 _addressed[instruction.GetLocalVariableIndex()] = true;
 
-        if (flow.Count > 0) Solve(flow);
+        if (_flow.Count == 0) return;
+
+        Cut();
+        Solve();
     }
 
     public bool IsAssigned(int at, int local)
     {
-        if (_addressed[local] || _before[at] is not { } written) return false;
+        if (_addressed[local] || !_before.TryGetValue(_startOf[at], out var before)) return false;
+        if (Contains(before, local)) return true;
 
-        return (written[local / 64] & (1UL << local)) != 0;
+        // Most questions are about one position or a later one of the same block.
+        if (_writtenAt < 0 || _writtenAt > at || _startOf[_writtenAt] != _startOf[at])
+        {
+            before.AsSpan().CopyTo(_written);
+            _writtenAt = _startOf[at];
+        }
+
+        for (; _writtenAt < at; _writtenAt++) Write(_writtenAt, _written);
+
+        return Contains(_written, local);
     }
 
-    private void Solve(BodyFlow flow)
+    // Nothing enters or leaves a block but at its ends. Inside it the written locals only become more.
+    private void Cut()
     {
-        _before[0] = new ulong[flow.Words];
-        Queue<int> pending = new();
-        pending.Enqueue(0);
-        var after = new ulong[flow.Words];
+        var entries = new int[_flow.Count];
+        for (var at = 0; at < _flow.Count; at++)
+            foreach (var next in _flow.Next(at))
+                entries[next]++;
+
+        for (var at = 1; at < _flow.Count; at++)
+            _startOf[at] = entries[at] == 1 && _flow.Next(at - 1) is [var only] && only == at ? _startOf[at - 1] : at;
+    }
+
+    private void Solve()
+    {
+        _before[0] = new ulong[_flow.Words];
+        Queue<int> pending = new([0]);
+        var after = new ulong[_flow.Words];
         while (pending.Count > 0)
         {
-            var at = pending.Dequeue();
-            _before[at]!.AsSpan().CopyTo(after);
-            if (flow.Writes(at) >= 0) after[flow.Writes(at) / 64] |= 1UL << flow.Writes(at);
+            var start = pending.Dequeue();
+            _before[start].AsSpan().CopyTo(after);
+            var end = start;
+            for (; end + 1 < _flow.Count && _startOf[end + 1] == start; end++) Write(end, after);
 
-            foreach (var next in flow.Next(at))
-            {
-                if (_before[next] is not { } held)
-                {
-                    _before[next] = [.. after];
+            Write(end, after);
+            foreach (var next in _flow.Next(end))
+                if (Meet(next, after))
                     pending.Enqueue(next);
-
-                    continue;
-                }
-
-                var changed = false;
-                for (var word = 0; word < held.Length; word++)
-                {
-                    var met = held[word] & after[word];
-                    if (met == held[word]) continue;
-
-                    held[word] = met;
-                    changed = true;
-                }
-
-                if (changed) pending.Enqueue(next);
-            }
         }
+    }
+
+    /// <summary>Returns whether fewer locals are known to be written before a block than until now.</summary>
+    private bool Meet(int start, ulong[] written)
+    {
+        if (!_before.TryGetValue(start, out var held))
+        {
+            _before[start] = [.. written];
+
+            return true;
+        }
+
+        var changed = false;
+        for (var word = 0; word < held.Length; word++)
+        {
+            var met = held[word] & written[word];
+            changed |= met != held[word];
+            held[word] = met;
+        }
+
+        return changed;
+    }
+
+    private void Write(int at, ulong[] written)
+    {
+        var local = _flow.Writes(at);
+        if (local >= 0) written[local / 64] |= 1UL << local;
+    }
+
+    private static bool Contains(ulong[] written, int local)
+    {
+        return (written[local / 64] & (1UL << local)) != 0;
     }
 }

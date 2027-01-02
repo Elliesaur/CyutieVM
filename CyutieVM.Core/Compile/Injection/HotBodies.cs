@@ -1,11 +1,5 @@
 using AsmResolver.DotNet;
-using AsmResolver.DotNet.Code.Cil;
-using AsmResolver.PE.DotNet.Cil;
 using CyutieVM.Core.Front.Cil;
-using CyutieVM.Core.Front.Cil.Extensions;
-using Echo.ControlFlow;
-using Echo.Graphing.Analysis.Connectivity;
-using Echo.Platforms.AsmResolver;
 
 namespace CyutieVM.Core.Compile.Injection;
 
@@ -28,7 +22,7 @@ internal static class HotBodies
         Queue<MethodDefinition> pending = [];
 
         foreach (var method in methods)
-        foreach (var called in GetLoopCallees(method))
+        foreach (var called in LoopCalls(method))
             if (known.Contains(called) && !once.Contains(called) && hot.Add(called))
                 pending.Enqueue(called);
 
@@ -40,45 +34,11 @@ internal static class HotBodies
         return hot;
     }
 
-    private static IEnumerable<MethodDefinition> GetLoopCallees(MethodDefinition method)
+    private static IEnumerable<MethodDefinition> LoopCalls(MethodDefinition method)
     {
-        if (method.CilMethodBody is not { } body || !JumpsBack(body)) return [];
-
-        ControlFlowGraph<CilInstruction> graph;
-        try
-        {
-            graph = body.ConstructStaticFlowGraph();
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // A body that Echo cannot read is treated as a loop. The only cost is less protection for what it calls.
-            return Calls(method);
-        }
-
-        return graph.FindStronglyConnectedComponents()
-            .Select(part => part.Cast<ControlFlowNode<CilInstruction>>().ToList())
-            .Where(part => part.Count > 1 || part[0].HasSuccessor(part[0]))
-            .SelectMany(part => part)
-            .SelectMany(node => node.Contents.Instructions)
-            .Select(instruction => instruction.Operand)
-            .OfType<MethodDefinition>();
-    }
-
-    private static bool JumpsBack(CilMethodBody body)
-    {
-        var instructions = body.Instructions;
-        instructions.CalculateOffsets();
-
-        foreach (var instruction in instructions)
-        {
-            if (CilFlow.OnlyFallsThrough(instruction)) continue;
-
-            foreach (var label in instruction.Labels())
-                if (label.Offset <= instruction.Offset)
-                    return true;
-        }
-
-        return false;
+        return method.CilMethodBody is { } body
+            ? CilLoops.Find(body).Select(instruction => instruction.Operand).OfType<MethodDefinition>()
+            : [];
     }
 
     private static IEnumerable<MethodDefinition> Calls(MethodDefinition method)

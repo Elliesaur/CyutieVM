@@ -18,19 +18,19 @@ internal static class TypeHierarchy
         return false;
     }
 
-    /// <summary>Returns every non-interface type of the interface's module that implements it.</summary>
+    /// <summary>Returns every class of the interface's module that implements it.</summary>
+    // A struct is behind an interface only as an object of a class that implements the interface for it.
     public static List<TypeDefinition> Implementers(TypeDefinition contract)
     {
         if (contract.DeclaringModule is not { } module) return [];
 
-        return [.. module.GetAllTypes().Where(type => !type.IsInterface && Inherits(type, contract))];
+        return [.. module.GetAllTypes().Where(
+            type => type is { IsInterface: false, IsValueType: false } && Inherits(type, contract))];
     }
 
     /// <summary>Determines whether every value of a type is a reference to an object of the module.</summary>
     public static bool HoldsOnlyObjects(TypeDefinition type)
     {
-        if (type.IsValueType || type.IsDelegate) return false;
-
-        return !type.IsInterface || Implementers(type).All(implementer => !implementer.IsValueType);
+        return type is { IsValueType: false, IsDelegate: false };
     }
 }

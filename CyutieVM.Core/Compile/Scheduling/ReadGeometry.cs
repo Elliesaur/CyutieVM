@@ -54,11 +54,18 @@ internal sealed class ReadGeometry : IFormGeometry
         return _geometry.KeyOf(type);
     }
 
+    public bool HasQuestions => _geometry.HasQuestions;
+
     public IReadOnlyCollection<long> Tags => _geometry.Tags;
 
     public long TagFor(int type)
     {
         return _geometry.TagFor(type);
+    }
+
+    public TypeQuestion? QuestionFor(IReadOnlyList<int> types)
+    {
+        return _geometry.QuestionFor(types);
     }
 
     public int DispatchPlace(int slot)

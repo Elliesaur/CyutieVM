@@ -25,11 +25,13 @@ internal sealed class HostCalleeAccess
     private EngineSpinLock? _atomic;
     private bool _typesResolved;
 
-    public HostCalleeAccess(IlTarget target, EngineBuild build, IReadOnlyDictionary<int, ITypeDefOrRef> types, int guarded)
+    public HostCalleeAccess(
+        IlTarget target, EngineBuild build, IReadOnlyDictionary<int, ITypeDefOrRef> types, int guarded, ulong seed)
     {
         _target = target;
         _build = build;
         _types = types;
+        Seed = seed;
         Guarded = guarded >= 0
             ? guarded
             : throw new ArgumentOutOfRangeException(
@@ -38,6 +40,9 @@ internal sealed class HostCalleeAccess
 
     /// <summary>Gets the number of parts a candidate gives a key to.</summary>
     public int Guarded { get; }
+
+    /// <summary>Gets what the numbers of this emission are drawn from.</summary>
+    public ulong Seed { get; }
 
     /// <summary>
     /// Writes a read of what one position of the program's own memory means and leaves the value on the stack.

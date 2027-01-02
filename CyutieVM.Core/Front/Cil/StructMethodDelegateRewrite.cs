@@ -1,8 +1,6 @@
 using AsmResolver.DotNet;
 using AsmResolver.DotNet.Code.Cil;
-using AsmResolver.DotNet.Signatures;
 using AsmResolver.PE.DotNet.Cil;
-using AsmResolver.PE.DotNet.Metadata.Tables;
 using CyutieVM.Core.Front.Cil.Patterns;
 using CyutieVM.Core.Front.Rewriting;
 using CyutieVM.Core.Front.Structs;
@@ -21,8 +19,7 @@ internal sealed class StructMethodDelegateRewrite : SiteRewrite<IList<CilInstruc
         + new CilInstructionPattern(
             operand => DelegateShape.IsDelegateConstructor(operand as IMethodDescriptor), CilCode.Newobj);
 
-    private readonly Dictionary<TypeDefinition, Receiver> _receivers = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<MethodDefinition, MethodDefinition> _forwards = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<TypeDefinition, StructHolder> _holders = new(ReferenceEqualityComparer.Instance);
 
     protected override bool MayHold(RewriteContext context, CilMethodBody body)
     {
@@ -39,10 +36,9 @@ internal sealed class StructMethodDelegateRewrite : SiteRewrite<IList<CilInstruc
     protected override void Rewrite(RewriteContext context, CilMethodBody body, IList<CilInstruction> site)
     {
         var (box, pointer) = (site[0], site[1]);
-        var receiver = ReceiverOf(context.Module, (TypeDefinition)box.Operand!);
-        var target = (MethodDefinition)pointer.Operand!;
-        box.ReplaceWith(CilOpCodes.Call, receiver.Factory);
-        pointer.Operand = ForwardOf(receiver, target);
+        var holder = HolderOf(context.Module, (TypeDefinition)box.Operand!);
+        box.ReplaceWith(CilOpCodes.Call, holder.Factory);
+        pointer.Operand = holder.Forward((MethodDefinition)pointer.Operand!);
     }
 
     private static bool Wanted(ModuleDefinition module, TypeDefinition shape, MethodDefinition target)
@@ -57,90 +53,11 @@ internal sealed class StructMethodDelegateRewrite : SiteRewrite<IList<CilInstruc
                && target.Signature is not null;
     }
 
-    private Receiver ReceiverOf(ModuleDefinition module, TypeDefinition shape)
+    private StructHolder HolderOf(ModuleDefinition module, TypeDefinition shape)
     {
-        if (_receivers.TryGetValue(shape, out var known)) return known;
+        if (!_holders.TryGetValue(shape, out var holder))
+            _holders[shape] = holder = StructHolder.Declare(module, shape, $"StructReceiver{_holders.Count}");
 
-        var holder = new TypeDefinition(
-            null,
-            $"StructReceiver{_receivers.Count}",
-            TypeAttributes.Sealed | TypeAttributes.NotPublic,
-            module.DefaultImporter.ImportType(typeof(object)));
-        var value = new FieldDefinition("Value", FieldAttributes.Public, new FieldSignature(shape.ToTypeSignature()));
-        holder.Fields.Add(value);
-
-        var empty = new MethodDefinition(
-            ".ctor",
-            MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName
-            | MethodAttributes.RuntimeSpecialName,
-            MethodSignature.CreateInstance(module.CorLibTypeFactory.Void));
-        empty.CilMethodBody = new CilMethodBody();
-        var build = empty.CilMethodBody.Instructions;
-        build.Add(CilOpCodes.Ldarg_0);
-        build.Add(new CilInstruction(
-            CilOpCodes.Call, module.DefaultImporter.ImportMethod(typeof(object).GetConstructor(Type.EmptyTypes)!)));
-        build.Add(CilOpCodes.Ret);
-        holder.Methods.Add(empty);
-
-        var factory = new MethodDefinition(
-            "Make",
-            MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
-            MethodSignature.CreateStatic(holder.ToTypeSignature(), new TypeSignature[] { shape.ToTypeSignature() }));
-        factory.CilMethodBody = new CilMethodBody();
-        var make = factory.CilMethodBody.Instructions;
-        var made = new CilLocalVariable(holder.ToTypeSignature());
-        factory.CilMethodBody.LocalVariables.Add(made);
-        make.Add(new CilInstruction(CilOpCodes.Newobj, empty));
-        make.Add(new CilInstruction(CilOpCodes.Stloc, made));
-        make.Add(new CilInstruction(CilOpCodes.Ldloc, made));
-        make.Add(CilOpCodes.Ldarg_0);
-        make.Add(new CilInstruction(CilOpCodes.Stfld, value));
-        make.Add(new CilInstruction(CilOpCodes.Ldloc, made));
-        make.Add(CilOpCodes.Ret);
-        holder.Methods.Add(factory);
-
-        module.TopLevelTypes.Add(holder);
-        if (holder.MetadataToken.Rid == 0) module.TokenAllocator.AssignNextAvailableToken(holder);
-
-        return _receivers[shape] = new Receiver(holder, value, factory);
-    }
-
-    private MethodDefinition ForwardOf(Receiver receiver, MethodDefinition target)
-    {
-        if (_forwards.TryGetValue(target, out var known)) return known;
-
-        var signature = target.Signature!;
-        var forward = new MethodDefinition(
-            $"{target.Name}On{_forwards.Count}",
-            MethodAttributes.Public | MethodAttributes.HideBySig,
-            MethodSignature.CreateInstance(signature.ReturnType, signature.ParameterTypes.ToArray()));
-        forward.CilMethodBody = new CilMethodBody();
-        var il = forward.CilMethodBody.Instructions;
-        il.Add(CilOpCodes.Ldarg_0);
-        il.Add(new CilInstruction(CilOpCodes.Ldflda, receiver.Value));
-        foreach (var parameter in forward.Parameters)
-            il.Add(CilOpCodes.Ldarg, parameter);
-
-        il.Add(new CilInstruction(CilOpCodes.Call, target));
-        il.Add(CilOpCodes.Ret);
-        receiver.Type.Methods.Add(forward);
-
-        return _forwards[target] = forward;
-    }
-
-    private sealed class Receiver
-    {
-        public Receiver(TypeDefinition type, FieldDefinition value, MethodDefinition factory)
-        {
-            Type = type;
-            Value = value;
-            Factory = factory;
-        }
-
-        public TypeDefinition Type { get; }
-
-        public FieldDefinition Value { get; }
-
-        public MethodDefinition Factory { get; }
+        return holder;
     }
 }

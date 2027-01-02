@@ -13,7 +13,10 @@ internal sealed class MaskChain
 
     private const int LeastSteps = 3;
     private const int StepSpan = 3;
+    private const int LeastMixes = 4;
+    private const int MixSpan = 2;
     private const int Width = 64;
+    private const ulong Lower = uint.MaxValue;
     private const ulong Operations = (ulong)MaskOperation.Fold + 1;
 
     private static readonly MeaningType Word = WordMasks.Word;
@@ -58,6 +61,25 @@ internal sealed class MaskChain
         }
     }
 
+    /// <summary>
+    ///     Chooses a chain in which each half of the value masks the other in turn. How two values differ does not show
+    ///     in the words stored for them.
+    /// </summary>
+    public static MaskChain ChooseMixes(WordStream words)
+    {
+        var count = LeastMixes + (int)(words.Next() % MixSpan);
+        var first = words.Next() % 2;
+
+        return new MaskChain(
+        [
+            .. Enumerable.Range(0, count).Select(at => new MaskStep(
+                ((ulong)at + first) % 2 == 0 ? MaskOperation.MixUpper : MaskOperation.MixLower,
+                (int)(words.Next() % Keys),
+                Width / 2,
+                words.Next() | 1UL))
+        ]);
+    }
+
     public ulong Apply(ulong value, IReadOnlyList<ulong> keys)
     {
         foreach (var step in Steps)
@@ -68,6 +90,9 @@ internal sealed class MaskChain
                 MaskOperation.Xor => value ^ keys[step.Key],
                 MaskOperation.Multiply => value * step.Factor,
                 MaskOperation.Rotate => BitOperations.RotateLeft(value, step.Amount),
+                MaskOperation.MixUpper => value ^ ((((value & Lower) + keys[step.Key]) * step.Factor) & ~Lower),
+                MaskOperation.MixLower =>
+                    value ^ ((((value >> step.Amount) + keys[step.Key]) * step.Factor) >> step.Amount),
                 _ => value ^ (value >> step.Amount)
             };
 
@@ -84,6 +109,17 @@ internal sealed class MaskChain
                 MaskOperation.Xor => Compute(MeaningEffect.Xor, value, key(step.Key)),
                 MaskOperation.Multiply => Compute(MeaningEffect.Multiply, value, Constant(step.Factor)),
                 MaskOperation.Rotate => Rotated(value, step.Amount),
+                MaskOperation.MixUpper => Compute(
+                    MeaningEffect.Xor,
+                    value,
+                    Compute(
+                        MeaningEffect.And,
+                        Mixed(Compute(MeaningEffect.And, value, Constant(Lower)), step),
+                        Constant(~Lower))),
+                MaskOperation.MixLower => Compute(
+                    MeaningEffect.Xor,
+                    value,
+                    ShiftedRight(Mixed(ShiftedRight(value, step.Amount), step), step.Amount)),
                 _ => Folded(value, step.Amount)
             };
 
@@ -109,8 +145,20 @@ internal sealed class MaskChain
 
         MeaningValue Folded(MeaningValue folded, int amount)
         {
+            return Compute(MeaningEffect.Xor, folded, ShiftedRight(folded, amount));
+        }
+
+        MeaningValue Mixed(MeaningValue half, MaskStep step)
+        {
             return Compute(
-                MeaningEffect.Xor, folded, Compute(MeaningEffect.ShiftRight, folded, Constant((ulong)amount)));
+                MeaningEffect.Multiply,
+                Compute(MeaningEffect.Add, half, key(step.Key)),
+                Constant(step.Factor));
+        }
+
+        MeaningValue ShiftedRight(MeaningValue shifted, int amount)
+        {
+            return Compute(MeaningEffect.ShiftRight, shifted, Constant((ulong)amount));
         }
     }
 

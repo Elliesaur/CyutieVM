@@ -58,17 +58,16 @@ internal static class MetadataFacts
             return false;
         }
 
-        if (objectShapes.TryGetValue(target, out var own) && !own.Layout.IsPolymorphic)
-        {
-            refusal = $"'{target.FullName}' has no header to carry a key because nothing about it is dispatched";
-            return false;
-        }
-
         var found = new List<int>();
         foreach (var (candidate, shape) in objectShapes)
         {
-            if (!shape.Layout.IsPolymorphic || candidate.IsInterface) continue;
-            if (!Satisfies(candidate, target)) continue;
+            if (candidate.IsInterface || candidate.IsValueType || !Satisfies(candidate, target)) continue;
+
+            if (!shape.Layout.IsPolymorphic)
+            {
+                refusal = $"'{candidate.FullName}' satisfies '{target.FullName}' and has no header to carry a key";
+                return false;
+            }
 
             found.Add(shape.TypeId);
         }
@@ -185,10 +184,14 @@ internal static class MetadataFacts
         if (ArrayInstanceOf.Contains(targetName)) return false;
         if (target is not IModuleProvider { ContextModule: { } module }) return false;
 
+        var isInterface = target.ResolveDefinition() is { IsInterface: true };
         List<int> found = [];
         foreach (var declared in module.GetAllTypes())
         {
             if (declared.IsInterface || !IsAssignableTo(declared, targetName)) continue;
+
+            // Behind an interface a struct is an object of the class that holds it.
+            if (declared.IsValueType && isInterface) continue;
 
             if (declared.IsValueType || declared.GenericParameters.Count > 0)
             {

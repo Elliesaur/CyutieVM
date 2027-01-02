@@ -65,6 +65,10 @@ internal sealed class RuntimeEngineAdapter : ITargetEngine
     public IdentityRegister? Numbering => null;
 
     /// <inheritdoc cref="ITargetEngine.GeometryOf(StaticLayout, CallConvention)" />
+    public void Relate(Func<TypeFamilies> families)
+    {
+    }
+
     public IFormGeometry GeometryOf(StaticLayout statics, CallConvention? convention)
     {
         return new FormGeometry(

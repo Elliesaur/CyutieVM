@@ -19,8 +19,12 @@ internal sealed class HostWords
     private readonly Dictionary<LifetimeClass, int> _storageOfClass = [];
     private readonly Dictionary<int, FormParameters> _storages = [];
 
-    public HostWords(FormDescription description, IReadOnlyList<ApiState> held, SeedWords words)
+    private readonly RunRepaint? _repaint;
+
+    public HostWords(
+        FormDescription description, IReadOnlyList<ApiState> held, SeedWords words, RunRepaint? repaint = null)
     {
+        _repaint = repaint;
         _description = description;
         _values = held is { Count: > 0 }
             ? held
@@ -32,31 +36,21 @@ internal sealed class HostWords
         _storeParameters = description.Of(Requirement.Store).Parameters;
     }
 
-    public static HostWords Over(FormDescription description, IReadOnlyList<ApiState> held, ulong seed)
+    public static HostWords Over(
+        FormDescription description, IReadOnlyList<ApiState> held, ulong seed, RunRepaint repaint)
     {
-        return new HostWords(description, held, SeedWords.Recovered(description, seed));
+        return new HostWords(description, held, SeedWords.Recovered(description, seed), repaint);
     }
 
-    /// <summary>
-    /// Returns whether a run of one target keys a class. No value of such a class can be written related by the build's
-    /// values.
-    /// </summary>
+    /// <summary>Determines whether a run of one target keys a class.</summary>
     public bool RunKeys(IEngineTarget target, LifetimeClass lifetime)
     {
         return target.IsRunKeyed && _relation.RunKeys(lifetime, _parameters);
     }
 
-    /// <summary>
-    ///     Writes one value into a location in the form the location stores it. Throws if a run of the target keys the
-    ///     class.
-    /// </summary>
+    /// <summary>Writes one value into a location in the form the location stores it.</summary>
     public void Put(IEngineTarget target, LifetimeClass lifetime, long position, long meant)
     {
-        if (RunKeys(target, lifetime))
-            throw new EmissionException(
-                $"A run keys the {StoredClasses.Named(lifetime)} class and a value the compiler relates there is kept "
-                + "under values no run reads.");
-
         var at = MaskingSites.PlacementAt(lifetime, unchecked((ulong)position));
         var parameters = Relating(lifetime, unchecked((ulong)position));
         var held = _relation.Mask(meant, at, _words, parameters);
@@ -74,6 +68,7 @@ internal sealed class HostWords
             at,
             target,
             _description.Of(Requirement.Store).Parameters);
+        Repaint(target, lifetime, position, 1);
     }
 
     /// <summary>Writes consecutive values from one position in the form each location stores them.</summary>
@@ -97,6 +92,20 @@ internal sealed class HostWords
         }
 
         _store.WriteLiveRun(_description, ArrayFor(lifetime), held, placed, target, _storeParameters);
+        Repaint(target, lifetime, position, meant.Count);
+    }
+
+    // The values above are masked while the program is built. Only a run knows the keys of a class that it keys.
+    private void Repaint(IEngineTarget target, LifetimeClass lifetime, long position, int count)
+    {
+        if (count == 0 || !RunKeys(target, lifetime)) return;
+
+        if (_repaint is null)
+            throw new EmissionException(
+                $"A run keys the {StoredClasses.Named(lifetime)} class and a value of the build would be read with "
+                + "the keys of the run.");
+
+        _repaint.Write(target, lifetime, position, count);
     }
 
     private ApiState ArrayFor(LifetimeClass lifetime)

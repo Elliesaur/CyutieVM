@@ -118,6 +118,19 @@ internal sealed partial class IlTarget
         blocks.Write(_opened ?? throw new EmissionException("No callee was declared for opening an entry."));
     }
 
+    /// <summary>
+    ///     Hides what each thread keeps of its own if the form does. It has to follow every pass that reads it.
+    /// </summary>
+    public void HideBlocks()
+    {
+        if (_isolation is not { Words: not BlockWords.Plain } shape || _blocks is not { } blocks) return;
+
+        blocks.Hide(
+            shape.Words,
+            shape.Order,
+            [.. Declared.SelectMany(type => type.Methods).Where(method => method.CilMethodBody is not null)]);
+    }
+
     private MethodDefinition CreateOpenSide()
     {
         var opened = new MethodDefinition(
@@ -434,6 +447,7 @@ internal sealed partial class IlTarget
             code.Add(new CilInstruction(CilOpCodes.Ldloc, slot));
             code.Add(new CilInstruction(CilOpCodes.Ldc_I4, ActivationBlocks.PageSize - 1));
             code.Add(new CilInstruction(CilOpCodes.And));
+            code.AddRange(Scattering());
             code.Add(new CilInstruction(element));
             code.Add(new CilInstruction(CilOpCodes.Ret));
             code.Add(absent);
@@ -457,6 +471,7 @@ internal sealed partial class IlTarget
             code.Add(new CilInstruction(CilOpCodes.Ldloc, slot));
             code.Add(new CilInstruction(CilOpCodes.Ldc_I4, ActivationBlocks.PageSize - 1));
             code.Add(new CilInstruction(CilOpCodes.And));
+            code.AddRange(Scattering());
             code.Add(new CilInstruction(CilOpCodes.Ldarg, value));
             code.Add(new CilInstruction(element));
             code.Add(new CilInstruction(CilOpCodes.Ret));
@@ -464,6 +479,7 @@ internal sealed partial class IlTarget
 
         code.Add(sharedRun);
         code.Add(new CilInstruction(CilOpCodes.Ldarg, address));
+        if (pagedAccess is null) code.AddRange(Scattering());
         if (value is not null) code.Add(new CilInstruction(CilOpCodes.Ldarg, value));
         code.Add(pagedAccess is null
             ? new CilInstruction(element)

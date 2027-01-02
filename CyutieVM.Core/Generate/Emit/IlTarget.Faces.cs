@@ -12,14 +12,9 @@ internal sealed partial class IlTarget
 {
     private const string Resuming = "System.Runtime.CompilerServices";
 
-    private const string Completing = "System.Threading.Tasks.Sources";
-
     private const string Constructor = ".ctor";
 
     private const MethodAttributes Implements = MethodAttributes.Public | MethodAttributes.Virtual
-        | MethodAttributes.NewSlot | MethodAttributes.Final | MethodAttributes.HideBySig;
-
-    private const MethodAttributes ImplementsOne = MethodAttributes.Private | MethodAttributes.Virtual
         | MethodAttributes.NewSlot | MethodAttributes.Final | MethodAttributes.HideBySig;
 
     private readonly Dictionary<ApiShape, ModuleNames> _faces = new();
@@ -31,7 +26,7 @@ internal sealed partial class IlTarget
 
     private TypeSignature Nothing => _module.CorLibTypeFactory.Void;
 
-    public ApiShape DeclareInterface(FrameworkInterface face, string name, IReadOnlyList<MeaningType> held)
+    public ApiShape DeclareInterface(string name, IReadOnlyList<MeaningType> held)
     {
         // The declared name is only this target's record of the face. The type gets a separately chosen name in the
         // module.
@@ -46,14 +41,9 @@ internal sealed partial class IlTarget
         _module.TopLevelTypes.Add(type);
 
         var fields = Holding(type, held);
-        var members = face switch
-        {
-            FrameworkInterface.Resumption => Resumption(type, name, held),
-            FrameworkInterface.Completion => Completion(type, name, held),
-            _ => throw new EmissionException($"No framework face is called {face}.")
-        };
+        var members = Resumption(type, name, held);
 
-        var declared = new ApiShape(face, name, held, members);
+        var declared = new ApiShape(name, held, members);
         _faces[declared] = new ModuleNames(type, CreateMethod(type, held, fields), fields);
         foreach (var member in members) _memberOf[member] = declared;
 
@@ -141,53 +131,14 @@ internal sealed partial class IlTarget
         var machine = new TypeReference(_module, CorLib, Resuming, "IAsyncStateMachine");
         type.Interfaces.Add(new InterfaceImplementation(machine));
 
-        var shapes = ApiShape.Shapes(FrameworkInterface.Resumption);
+        var shapes = ApiShape.Shapes;
 
         return
         [
-            Member(type, name, held, shapes[0], "MoveNext", Implements, Nothing, []),
+            Member(type, name, held, shapes[0], "MoveNext", []),
             Member(
-                type, name, held, shapes[1], "SetStateMachine", Implements, Nothing,
+                type, name, held, shapes[1], "SetStateMachine",
                 [machine.ToTypeSignature(false)])
-        ];
-    }
-
-    private IReadOnlyList<ApiMethod> Completion(
-        TypeDefinition type, string name, IReadOnlyList<MeaningType> held)
-    {
-        var returned = _module.CorLibTypeFactory.Object;
-        var plain = new TypeReference(_module, CorLib, Completing, "IValueTaskSource");
-        var typed = new TypeReference(_module, CorLib, Completing, "IValueTaskSource`1");
-        var status = new TypeReference(_module, CorLib, Completing, "ValueTaskSourceStatus")
-            .ToTypeSignature(true);
-
-        var flags = new TypeReference(_module, CorLib, Completing, "ValueTaskSourceOnCompletedFlags")
-            .ToTypeSignature(true);
-
-        var continuation = new GenericInstanceTypeSignature(
-            new TypeReference(_module, CorLib, "System", "Action`1"), false,
-            [_module.CorLibTypeFactory.Object]);
-
-        type.Interfaces.Add(new InterfaceImplementation(
-            new GenericInstanceTypeSignature(typed, false, [returned]).ToTypeDefOrRef()));
-
-        type.Interfaces.Add(new InterfaceImplementation(plain));
-
-        var token = Signature(ApiShape.Token);
-        var shapes = ApiShape.Shapes(FrameworkInterface.Completion);
-
-        return
-        [
-            Member(type, name, held, shapes[0], "GetResult", Implements, returned, [token]),
-            Member(type, name, held, shapes[1], "GetStatus", Implements, status, [token]),
-            Member(
-                type, name, held, shapes[2], "OnCompleted", Implements, Nothing,
-                [continuation, _module.CorLibTypeFactory.Object, token, flags]),
-            Member(
-                type, name, held, shapes[3], $"{Completing}.IValueTaskSource.GetResult", ImplementsOne,
-                Nothing, [token],
-                new MemberReference(
-                    plain, "GetResult", MethodSignature.CreateInstance(Nothing, [token])))
         ];
     }
 
@@ -197,25 +148,19 @@ internal sealed partial class IlTarget
         IReadOnlyList<MeaningType> held,
         (string Name, MeaningType? Result, IReadOnlyList<MeaningType> Parameters) shape,
         string called,
-        MethodAttributes attributes,
-        TypeSignature resultType,
-        IReadOnlyList<TypeSignature> takes,
-        IMethodDefOrRef? overrides = null)
+        IReadOnlyList<TypeSignature> takes)
     {
         var entry = new ApiMethod(
             $"{name}.{shape.Name}", false, shape.Result, [.. held, .. shape.Parameters]);
 
-        var method = new MethodDefinition(
-            called, attributes, MethodSignature.CreateInstance(resultType, takes));
+        var method = new MethodDefinition(called, Implements, MethodSignature.CreateInstance(Nothing, takes));
 
         type.Methods.Add(method);
-        if (overrides is not null) type.MethodImplementations.Add(new MethodImplementation(overrides, method));
 
         _routines[entry] = method;
         _order.Add(entry);
 
-        // A framework calls this member to resume an activation and read its result. The reachability walk cannot see
-        // those calls.
+        // A framework calls this member to resume an activation. The reachability walk cannot see that call.
         Reaches.Root(entry);
 
         return entry;

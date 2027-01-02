@@ -11,22 +11,22 @@ internal static class FaultRoutines
     /// <summary>The routine that clears the fault a handler finished with.</summary>
     public const int Clear = 2;
 
-    /// <summary>The routine that raises a fault the host threw.</summary>
-    public const int Escape = 3;
-
     /// <summary>The routine that records a pending finally.</summary>
-    public const int Record = 4;
+    public const int Record = 3;
 
     /// <summary>The routine that returns the value identifying the current fault.</summary>
-    public const int Carrier = 5;
+    public const int Carrier = 4;
 
-    public const int InFlight = 6;
+    public const int InFlight = 5;
 
     /// <summary>The routine that continues after a finally.</summary>
-    public const int Continue = 7;
+    public const int Continue = 6;
 
-    public const int Unwinding = 8;
+    public const int Unwinding = 7;
 
     /// <summary>The routine that ends the unwinding.</summary>
-    public const int Leave = 9;
+    public const int Leave = 8;
+
+    /// <summary>The host call that returns the value naming the object of a fault.</summary>
+    public const int Object = 9;
 }

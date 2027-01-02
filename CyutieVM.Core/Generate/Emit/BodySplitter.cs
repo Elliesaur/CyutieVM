@@ -284,7 +284,8 @@ internal static class BodySplitter
 
             var live = LiveLocals();
             var crossed = InLoops();
-            var carried = CarriesStack(heights);
+            var carriesStack = Crossed(next => heights.At(next) is not (0 or null));
+            var carriesLocals = Crossed(next => live[next].Count > 0);
 
             List<int> cuts = [];
             long held = 0;
@@ -294,7 +295,8 @@ internal static class BodySplitter
                 if (held <= part) continue;
 
                 var next = at + 1;
-                if (heights.At(next) is not 0 || live[next].Count > 0 || crossed[next] || carried[next]) continue;
+                if (heights.At(next) is not 0 || live[next].Count > 0 || crossed[next]) continue;
+                if (carriesStack[next] || carriesLocals[next]) continue;
                 if (CilFlow.FallsThrough(_code[at])) continue;
 
                 cuts.Add(next);
@@ -331,31 +333,28 @@ internal static class BodySplitter
             return live;
         }
 
-        private bool[] CarriesStack(StackHeights heights)
+        // A part starts with an empty stack and empty locals. Nothing may jump over a cut and take a value along.
+        private bool[] Crossed(Func<int, bool> takesValue)
         {
             var opened = new int[_code.Count + 1];
             for (var at = 0; at < _code.Count; at++)
+            foreach (var next in Successors(at))
             {
-                if (heights.At(at) is null) continue;
+                if (next <= at || !takesValue(next)) continue;
 
-                foreach (var next in Successors(at))
-                {
-                    if (next <= at || heights.At(next) is 0) continue;
-
-                    opened[at + 1]++;
-                    opened[next + 1]--;
-                }
+                opened[at + 1]++;
+                opened[next + 1]--;
             }
 
-            var carried = new bool[_code.Count];
+            var crossed = new bool[_code.Count];
             var open = 0;
             for (var at = 0; at < _code.Count; at++)
             {
                 open += opened[at];
-                carried[at] = open > 0;
+                crossed[at] = open > 0;
             }
 
-            return carried;
+            return crossed;
         }
 
         private bool[] InLoops()

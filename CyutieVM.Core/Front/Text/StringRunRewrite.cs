@@ -19,9 +19,10 @@ internal sealed partial class StringRunRewrite : IInputRewrite
 
     private const int Filler = ' ';
 
+    // Other assemblies call a library with strings.
     public bool IsEnabled(RewriteContext context)
     {
-        return context.Options.StringRuns;
+        return context.Options.StringRuns && !context.IsLibrary;
     }
 
     public void Apply(RewriteContext context)

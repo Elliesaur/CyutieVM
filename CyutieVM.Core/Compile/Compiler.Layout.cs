@@ -148,7 +148,7 @@ internal sealed partial class Compiler
         var numberings = probed is null
             ? Numberings()
             : new CompileNumberings(
-                Constants, Externals, _engine.Numbering is { } kinds ? IdentityRegister.Over(kinds.Types.Copy()) : null);
+                Constants, Externals, _engine.Numbering is { } kinds ? kinds.Over(kinds.Types.Copy()) : null);
 
         // The identity used to reuse a compile from an earlier pass when its reads still match.
         string Identity(int methodIndex)

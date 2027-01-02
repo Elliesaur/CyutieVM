@@ -15,7 +15,7 @@ There are five paths a program can take.
 | Bench engine, `--instruction-set chosen` | Yes | Picked by the seed: 8 to 32 operations | As above | A census of the compiled program |
 | Generated engine, programs stored as records | Yes | The program: one kind per distinct operation and learned patterns | A comparison tree over the record's head | Learned patterns |
 | Generated engine, Program form `packed-bytes` | Only as data | Fixed: one kind per meaning effect and variant | None. The operation is compiled in. The record supplies its operands | None |
-| Generated engine, the other four Program forms | No | Nothing to decide | None. Each block is host IL | None |
+| Generated engine, the other Program forms | No | Nothing to decide | None. Each block is host IL | None |
 
 The generated engine does not interpret instructions by default. It translates each method ahead of time into IL for the
 engine's own routines. This is closer to static binary translation than to emulation. The records path does interpret

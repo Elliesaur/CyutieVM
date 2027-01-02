@@ -81,6 +81,12 @@ internal interface ILoweringContext
         return null;
     }
 
+    /// <summary>Determines whether every object of the program that may reach a type test stores its type.</summary>
+    bool IsKeyedTest(CilInstruction instruction)
+    {
+        return false;
+    }
+
     /// <summary>
     ///     Determines whether a type test targets a delegate type the program makes or the base of all delegates.
     /// </summary>

@@ -57,6 +57,15 @@ internal static class RunWriting
         }
     }
 
+    /// <summary>Writes the clearing of a run that held a secret. The host never leaves the call out.</summary>
+    public static void Clear(CilMethodBody body, ModuleDefinition module, CilLocalVariable run)
+    {
+        body.Instructions.Add(CilOpCodes.Ldloc, run);
+        body.Instructions.Add(
+            CilOpCodes.Call,
+            module.DefaultImporter.ImportMethod(typeof(Array).GetMethod(nameof(Array.Clear), [typeof(Array)])!));
+    }
+
     public static void Copy(CilMethodBody body, ModuleDefinition module, TypeSignature element)
     {
         Copy(body, module, element, false);

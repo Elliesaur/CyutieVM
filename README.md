@@ -69,35 +69,34 @@ threads compile the engine while the program starts:
 ```csharp
 internal static void bl3a3fda3090eb()
 {
-    fh8c06ac695152.cx1b7df8abe9c6 = CultureInfo.CurrentCulture;
-    wrffa32a5c2b61.bn4073a3217aee = CultureInfo.CurrentUICulture;
-    Thread thread = new Thread(krf22a1fbf1df9.kh827513b14d44, 33554432);
+    tcd7d7c33153d4.cx1b7df8abe9c6 = CultureInfo.CurrentCulture;
+    ald39b6fee18d3.bn4073a3217aee = CultureInfo.CurrentUICulture;
+    Thread thread = new Thread(dh1147d202b350.kh827513b14d44, 33554432);
     thread.Start();
-    vg53c56f4a02d9.sn1dc6d413fd42();
+    krf22a1fbf1df9.sn1dc6d413fd42();
     thread.Join();
 }
 ```
 
-`Calc` itself is now one routine among about 400. It is 4,524 bytes of IL. Part of it looks like this, trimmed and with
+`Calc` itself is now one routine among about 400. It is 4,815 bytes of IL. Part of it looks like this, trimmed and with
 comments added:
 
 ```csharp
-long num = (long)(mje36ad605a0c1.rx17b2287803eb(706uL, P_1) | 1L);  // a key value the engine wrote at start up
+long num = (long)kl5ddfc777370e.fhfba8c47eb999(707UL, A_1);         // a key value the engine wrote at start up
+long num2 = num | 1L;
 ...
-if (num25 + num24 != 1272393238913194947L)                          // stop unless entered at the right place
+if (num14 + num21 != 1272393238913194947UL)                         // stop unless entered at the right place
 {
-    throw ameb67314a5cea.cs2c6f44dd743c(null, 5163564253353833729L, 0L);
+    throw ald39b6fee18d3.cs2c6f44dd743c(null, 5163564253353833729L, 0L);
 }
-num24 = klc634ddcf4f4b.vk6d7e21b31819(1uL, 0uL, P_1);               // take a as a masked word
-num18 = jf4a1e3f119771.be55974932dffe;                              // and what it is masked with
-num25 = klc634ddcf4f4b.vk6d7e21b31819(1uL, 1uL, P_1);               // take b
-num22 = an5bc915c7ac26.iu1d7356ee423d;
+num21 = xn342184052172.fb819bd845c5ff(1UL, 0UL, A_1);               // take a as a masked word
+num19 = dk6ecdfe368c91.im35c3d61acce4;                              // and what it is masked with
+num14 = xn342184052172.fb819bd845c5ff(1UL, 1UL, A_1);               // take b
+num22 = hj0628d2c68375.pm96845beffef6;
 ...
-num24 = (ulong)((long)(num24 + num25) * num * num);                 // part of a + b
-num18 += num22;
+num21 += num14;                                                     // part of a + b
 ...
-num24 *= num22;                                                     // part of (a + b) * a
-num24 = num27 + num24;
+num33 = num45 * (num46 ^ ...) + num32;                              // part of (a + b) * a
 ```
 
 The add and the multiply are still in there. `a` and `b` are each stored as two words: a masked value and its mask. The
@@ -128,14 +127,14 @@ Each job has several forms and the seed picks one of each. Here are two builds o
 nonces:
 
 ```
-                 --nonce 0011...eeff                        --nonce f0e1...1e0f
-  Store          register-file-and-cells                    register-file-and-cells
-  Masking        chain-per-site                             affine-per-site
-  Program        program-bodies                             fragmented-blocks
-  Control        next-in-host-local-by-computed-offset      next-in-store-by-turned-word
-  Activation     answer-on-a-stack                          explicit-frame-band
-  Boundary       grouped-entries                            one-entry-with-selector
-  Readiness      tree-chained-regions                       per-region-independent-keys
+                 --nonce 0011...eeff                        --nonce d2f2...92b2
+  Store          operand-stack-and-cells                    register-file-and-cells
+  Masking        new-coat-every-time                        xor-add-per-site
+  Program        forward-threaded-blocks                    block-closures
+  Control        next-in-store-by-target-table              three-clocks
+  Activation     torn-records                               linked-records
+  Boundary       borrowed-hands                             one-time-letters
+  Readiness      per-region-independent-keys                room-by-room
 ```
 
 Names, member order and keys come from the seed as well. A tool written for one build's engine will not work on another
@@ -309,6 +308,7 @@ the config file, the build report and the library API.
 | [The engine compiler](docs/engine-compiler.md) | The two backends and what they share. |
 | [The generated engine](docs/generated-engine.md) | The default backend: requirements, forms and how an engine is written as IL. |
 | [The bench engine](docs/bench-engine.md) | The second backend: an instruction set, register allocation, an encrypted blob and a written runtime. |
+| [How fast and how safe each form is](docs/forms.md) | The speed and the security of every form in one table. |
 | [Instruction sets and fusion](docs/instruction-sets.md) | Which paths have an instruction set, how each is encoded and how frequent runs are fused. |
 | [Protections](docs/protections.md) | The protection plan, depth, password guarded code, anti-debug, integrity and the watermark. |
 | [Limitations](docs/limitations.md) | What is not supported and what behaves differently after protection. |
@@ -347,7 +347,8 @@ These work and are covered by the regression programs:
 These are not ready:
 
 - ASP.NET. A minimal API program is refused.
-- desktop applications and class libraries. They have had far less testing.
+- class libraries. Only [a small part](docs/limitations.md#libraries) of them works and the build refuses the rest.
+- desktop applications. They have had far less testing.
 - anything built on reflection over the program's own types: `JsonSerializer` over a class or record, `dynamic` and
   dependency injection by type (`AddSingleton<IClock, Clock>()`)
 - programs that spend their time in tight loops. See [what it costs](#what-it-costs).

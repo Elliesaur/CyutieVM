@@ -78,6 +78,21 @@ internal sealed partial class BlockLowerer
             return _lowerer.ReachOf(consumer, depth);
         }
 
+        public bool IsKeyedTest(CilInstruction instruction)
+        {
+            // Reading what reaches a test analyzes the whole program.
+            if (!_lowerer._core.Geometry.HasQuestions
+                || ReachOf(instruction, 0) is not { } reached
+                || (reached.Kinds & ObjectKinds.Delegate) != 0)
+                return false;
+
+            var shapes = _lowerer._objectShapes;
+
+            return !reached.Classes.Any
+                   && reached.Classes.Made.All(
+                       made => shapes.TryGetValue(made, out var shape) && shape.Layout.IsPolymorphic);
+        }
+
         public SzArrayTypeSignature? HostedLiteralOf(CilInstruction store)
         {
             return _lowerer._method?.CilMethodBody is { } body

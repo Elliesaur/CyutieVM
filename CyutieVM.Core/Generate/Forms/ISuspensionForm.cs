@@ -3,7 +3,7 @@ using CyutieVM.Core.Generate.Meaning;
 
 namespace CyutieVM.Core.Generate.Forms;
 
-/// <summary>Writes the suspension of an activation and its later resumption with its state intact.</summary>
+/// <summary>Writes how an activation stops and how its program is entered again later with the same inputs.</summary>
 internal interface ISuspensionForm : IFormProvider
 {
     /// <summary>Gets this form's name for where suspended state lives.</summary>
@@ -16,8 +16,6 @@ internal interface ISuspensionForm : IFormProvider
     int Outstanding(FormParameters parameters);
 
     int CountValues(FormParameters parameters);
-
-    int CountReferences(FormParameters parameters);
 
     /// <summary>Returns the name of the resumption of the suspension this form stores at one position.</summary>
     long Naming(long held, long position, FormParameters parameters);
@@ -32,7 +30,7 @@ internal interface ISuspensionForm : IFormProvider
         IEngineTarget target,
         FormParameters parameters);
 
-    /// <summary>Writes the passing of one value that a suspended activation stores.</summary>
+    /// <summary>Writes the saving of one value that the resumption needs.</summary>
     void WriteSave(
         IReadOnlyList<ApiMethod> resumable,
         IReadOnlyList<ApiMethod> locations,
@@ -47,7 +45,6 @@ internal interface ISuspensionForm : IFormProvider
         IReadOnlyList<ApiMethod> locations,
         MeaningValue resumption,
         int field,
-        MeaningType type,
         IEngineTarget target,
         FormParameters parameters);
 
@@ -66,13 +63,6 @@ internal interface ISuspensionForm : IFormProvider
 
     /// <summary>Writes the handle through which the host resumes a suspended activation.</summary>
     MeaningValue WriteResumedThrough(
-        IReadOnlyList<ApiMethod> resumable,
-        MeaningValue resumption,
-        IEngineTarget target,
-        FormParameters parameters);
-
-    /// <summary>Writes the handle through which the host reads a suspended activation's result.</summary>
-    MeaningValue WriteCompletedThrough(
         IReadOnlyList<ApiMethod> resumable,
         MeaningValue resumption,
         IEngineTarget target,

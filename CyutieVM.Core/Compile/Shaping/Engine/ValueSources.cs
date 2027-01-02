@@ -38,8 +38,8 @@ internal sealed class ValueSources
     /// </summary>
     public bool Writes(int at, CilLocalVariable local)
     {
-        var index = _body.LocalVariables.IndexOf(local);
-        if (index < 0 || index >= _locals) return false;
+        var index = local.Index;
+        if (index < 0 || index >= _locals || _body.LocalVariables[index] != local) return false;
 
         _assignment ??= new LocalAssignment(_body);
 

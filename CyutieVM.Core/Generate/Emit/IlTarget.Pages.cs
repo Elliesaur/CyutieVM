@@ -103,6 +103,7 @@ internal sealed partial class IlTarget
             code.Add(new CilInstruction(CilOpCodes.Ldarg, index));
             code.Add(new CilInstruction(CilOpCodes.Ldc_I4, ActivationBlocks.PageSize - 1));
             code.Add(new CilInstruction(CilOpCodes.And));
+            if (element.ElementType is ElementType.U8 or ElementType.I8) code.AddRange(Scattering());
         }
 
         Pick();

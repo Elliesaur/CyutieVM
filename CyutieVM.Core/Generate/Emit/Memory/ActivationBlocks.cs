@@ -59,6 +59,7 @@ internal sealed class ActivationBlocks
     private readonly HashSet<MethodDefinition> _returningReferences = new(ReferenceEqualityComparer.Instance);
     private readonly MethodDefinition? _resets;
     private ManagedHeap? _heap;
+    private HiddenBlockWords? _hidden;
     private FieldDefinition? _standing;
     private MethodDefinition? _standingNow;
     private MethodDefinition? _parks;
@@ -237,6 +238,38 @@ internal sealed class ActivationBlocks
     public bool Contains(ApiState state)
     {
         return _fields.ContainsKey(state);
+    }
+
+    /// <summary>
+    ///     Hides the words of every block from now on. Every member that reads or writes one has to be written by then.
+    /// </summary>
+    public void Hide(BlockWords kept, ulong order, IReadOnlyList<MethodDefinition> members)
+    {
+        HashSet<IFieldDescriptor> addressed =
+        [
+            .. members.SelectMany(member => member.CilMethodBody!.Instructions)
+                .Where(instruction => instruction.OpCode.Code is CilCode.Ldflda)
+                .Select(instruction => (IFieldDescriptor)instruction.Operand!)
+        ];
+        List<FieldDefinition> words =
+        [
+            .. _declaredFields
+                .Where(one => one.Locations is null && one.Element.ElementType is ElementType.I8 or ElementType.U8)
+                .Select(one => one.Field)
+                .Where(field => !addressed.Contains(field))
+        ];
+        _hidden = HiddenBlockWords.Create(_target, _type, words, kept, order);
+        _hidden.Replace(members, _made);
+    }
+
+    /// <summary>Returns the instruction that replaces the block on the stack with the value of a location.</summary>
+    public CilInstruction Reading(ApiState state)
+    {
+        var field = Holding(state);
+
+        return _hidden?.ReadOf(field) is { } read
+            ? new CilInstruction(CilOpCodes.Call, read)
+            : new CilInstruction(CilOpCodes.Ldfld, field);
     }
 
     /// <summary>Returns the block field for a location. Throws if no block contains it.</summary>

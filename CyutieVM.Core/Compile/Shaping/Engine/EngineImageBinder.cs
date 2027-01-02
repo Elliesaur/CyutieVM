@@ -110,7 +110,7 @@ internal sealed class EngineImageBinder : IProtectionStage
             }
 
             WriteReadings(
-                method, edit, chosen, reading.Add(sites, methods, draw, hot.Contains(method)), reading, draw);
+                method, edit, chosen, reading.Add(sites, method, methods, draw, hot.Contains(method)), reading, draw);
             _bound.Add(method);
             reading.Placed.Add(method);
             made += sites;

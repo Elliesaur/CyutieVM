@@ -24,7 +24,10 @@ internal static class StagedKeyBytes
 
     /// <summary>Returns one part for each sealed program in the order the build named them.</summary>
     public static IReadOnlyList<StagedPartInfo> Of(
-        LockedPrograms sealedPrograms, IReadOnlyList<MeaningProgram> programs, IReadOnlySet<int> executed)
+        LockedPrograms sealedPrograms,
+        IReadOnlyList<MeaningProgram> programs,
+        IReadOnlySet<int> executed,
+        SealedTexts texts)
     {
         if (sealedPrograms.Programs.Count == 0) return [];
 
@@ -44,7 +47,10 @@ internal static class StagedKeyBytes
                 ? [.. program.Numbers(), RecordKey(sealedPrograms, program)]
                 : program.Numbers();
 
-            parts.Add(new StagedPartInfo { Part = part, Program = position, Numbers = numbers });
+            parts.Add(new StagedPartInfo
+            {
+                Part = part, Program = position, Numbers = numbers, Cells = texts.LockedCells(position)
+            });
         }
 
         return parts;
@@ -67,7 +73,11 @@ internal static class StagedKeyBytes
 
     public static void SupplyTo(IlTarget target, EngineBuild build, EngineEmission emission)
     {
-        var parts = Of(emission.LockedPrograms, emission.Programs, emission.Executed);
+        if (emission.LockedPrograms.Programs.Count == 0) return;
+
+        var texts = new SealedTexts(
+            emission.Seed, emission.Literals, emission.Runs, emission.Programs, emission.LockedPrograms);
+        var parts = Of(emission.LockedPrograms, emission.Programs, emission.Executed, texts);
         if (parts.Count == 0) return;
 
         var description = build.Description;
@@ -109,7 +119,7 @@ internal static class StagedKeyBytes
         var gate = EngineSpinLock.Declare(target);
         target.Supply(
             Unlocks,
-            Unlocking(target, module, held, gate, stages, parts, route, keys, form));
+            Unlocking(target, module, held, gate, stages, parts, route, keys, form, chosen.Parameters));
         target.Supply(Reads, Reading(target, module, held, gate));
     }
 
@@ -159,7 +169,8 @@ internal static class StagedKeyBytes
         IReadOnlyList<StagedPartInfo> parts,
         IReadOnlyList<int> route,
         IReadOnlyList<ulong> keys,
-        IReadinessForm form)
+        IReadinessForm form,
+        FormParameters parameters)
     {
         var bytes = module.CorLibTypeFactory.Byte;
         var side = new MethodDefinition(
@@ -179,7 +190,7 @@ internal static class StagedKeyBytes
         foreach (var part in parts)
         {
             at[part.Part] = total;
-            total += part.Numbers.Count * Stagings.WordBytes;
+            total += part.Words.Count * Stagings.WordBytes;
         }
 
         var il = body.Instructions;
@@ -189,10 +200,13 @@ internal static class StagedKeyBytes
         il.Add(CilOpCodes.Ldc_I4, total);
         il.Add(CilOpCodes.Newarr, bytes.ToTypeDefOrRef());
         il.Add(CilOpCodes.Stloc, all);
+        IReadOnlyList<byte> opened = [];
         for (var step = 0; step < route.Count; step++)
         {
             var part = parts[route[step]];
-            var staged = form.Stage(KeyBytes(part.Numbers), keys[step]);
+            var key = form.KeyBehind(keys[step], opened, step == 0 ? 0 : route[step - 1], parameters);
+            opened = KeyBytes(part.Words);
+            var staged = form.Stage(opened, key);
             WriteArray(il, bytes, staged);
             il.Add(CilOpCodes.Stloc, run);
 

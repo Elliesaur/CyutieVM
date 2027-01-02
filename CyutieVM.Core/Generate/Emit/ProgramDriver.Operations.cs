@@ -1,4 +1,6 @@
+using CyutieVM.Core.Compile.Calls;
 using CyutieVM.Core.Generate.Emit.Host;
+using CyutieVM.Core.Generate.Emit.Masked;
 using CyutieVM.Core.Generate.Executed;
 using CyutieVM.Core.Generate.Forms.Routines;
 using CyutieVM.Core.Generate.Forms;
@@ -495,6 +497,9 @@ internal sealed partial class ProgramDriver
 
     private void WriteCross(MeaningOp operation, int position)
     {
+        // The caller of a machine may start it again on another thread as soon as it is told that the machine is done.
+        if (_finishes is { } finishes && Finishes(operation)) _build.Target.Call(finishes, []);
+
         if (operation.HostCall is { } named && _provided.TryGetValue(named, out var speaks))
         {
             WriteNamedHostCall(operation, position, speaks);
@@ -527,6 +532,13 @@ internal sealed partial class ProgramDriver
         if (operation.Result is null || returned is null) return;
 
         Put(operation, returned);
+    }
+
+    private bool Finishes(MeaningOp operation)
+    {
+        return operation.HostCall is { } named
+               && _resolved.TryGetValue(named, out var member)
+               && AsyncBuilderMarshal.Finishes(member);
     }
 
     private void WriteNamedHostCall(MeaningOp operation, int position, string speaks)
@@ -597,10 +609,10 @@ internal sealed partial class ProgramDriver
             // The filter restores the walking flag because the fault may go elsewhere.
             var walking = WalkingFlag();
             thrown = target.OpenFilter();
-            var before = target.Read(walking);
+            var before = walking.Read(target);
             WriteEscape(thrown);
             CallSearch(ReceiversOf(operation), site);
-            target.Write(walking, before);
+            walking.Write(target, before);
             WriteEscape(target.CloseFilter(BranchCondition()));
             RestoreStack();
         }
@@ -655,12 +667,7 @@ internal sealed partial class ProgramDriver
         foreach (var parameter in program.Parameters)
             inputs.Add(Operand(parameter));
 
-        List<MeaningValue> values = [];
-        var holding = CountActivationValues(program);
-        for (var value = 0; value < holding; value++)
-            values.Add(RecordAt(value));
-
-        StoreReentry(program, inputs, values, named);
+        StoreReentry(program, inputs, named);
         CrossedFakeFrameIn(operation, passed, at, named, position);
         PutControlUnlessExecuting(position);
 
@@ -687,12 +694,7 @@ internal sealed partial class ProgramDriver
         while (inputs.Count < entered.Parameters.Count)
             inputs.Add(_build.Target.Constant(WordMasks.Word, 0));
 
-        List<MeaningValue> values = [];
-        var holding = entered.Suspends ? CountActivationValues(entered) : 0;
-        for (var value = 0; value < holding; value++)
-            values.Add(_build.Target.Constant(WordMasks.Word, 0));
-
-        StoreReentry(entered, inputs, values, named);
+        StoreReentry(entered, inputs, named);
 
         return new FakeInfo { Arguments = passed, At = at, Named = named };
     }
@@ -807,10 +809,7 @@ internal sealed partial class ProgramDriver
         var resumable = Family(Requirement.Suspension, Resumable, null);
         var standsIn = _build.Target.Call(
                            entry,
-                           [
-                               form.WriteResumedThrough(resumable, named, _build.Target, chosen.Parameters),
-                               form.WriteCompletedThrough(resumable, named, _build.Target, chosen.Parameters)
-                           ])
+                           [form.WriteResumedThrough(resumable, named, _build.Target, chosen.Parameters)])
                        ?? throw new EmissionException(
                            "A stand-in is named by a value but the entry that resolves one returned none.");
 
@@ -847,20 +846,18 @@ internal sealed partial class ProgramDriver
     private void StoreReentry(
         MeaningProgram entered,
         IReadOnlyList<MeaningValue> inputs,
-        IReadOnlyList<MeaningValue> values,
         MeaningValue named)
     {
         var chosen = _build.Description.Of(Requirement.Suspension);
         var form = Serving<ISuspensionForm>(Requirement.Suspension);
         var resumable = Family(Requirement.Suspension, Resumable, null);
         var kept = form.CountValues(chosen.Parameters);
-        var takes = Suspensions.WordsFor(inputs.Count + values.Count);
+        var takes = Suspensions.WordsFor(inputs.Count);
         if (takes > kept)
             throw new EmissionException(
                 $"The Suspension form '{chosen.Form}' keeps {kept} values of one contained activation but a resumption "
-                + $"of program {entered.Id} takes {takes}. Those are its {inputs.Count} inputs and {values.Count} "
-                + "values beside the extent, how many inputs there are, the program it enters and the run it points "
-                + "into.");
+                + $"of program {entered.Id} takes {takes}. Those are its {inputs.Count} inputs beside the extent, how "
+                + "many inputs there are, the program it enters and the run it points into.");
 
         var locations = Family(Requirement.Store, AddressableLocations, null);
         void Save(int word, MeaningValue value) =>
@@ -875,38 +872,6 @@ internal sealed partial class ProgramDriver
 
         for (var at = 0; at < inputs.Count; at++)
             Save(Suspensions.FirstInputWord + at, inputs[at]);
-
-        for (var at = 0; at < values.Count; at++)
-            Save(Suspensions.FirstInputWord + inputs.Count + at, values[at]);
-
-        Suspensions.WriteKeep(
-            resumable,
-            locations,
-            named,
-            chosen.Parameters.Number(Suspensions.StatusAt),
-            _build.Target.Constant(WordMasks.Word, Suspensions.Pending),
-            _build.Target);
-
-        RegisterStop(entered.Id, inputs.Count, values.Count);
-    }
-
-    private void RegisterStop(int program, int inputs, int values)
-    {
-        foreach (var (stopped, _, _) in _stopping)
-            if (stopped == program)
-                return;
-
-        _stopping.Add((program, inputs, values));
-    }
-
-    private static int CountActivationValues(MeaningProgram program)
-    {
-        var values = 0;
-        foreach (var value in program.Stored())
-            if (value.Lifetime is LifetimeClass.Activation)
-                values++;
-
-        return values;
     }
 
     private void WriteAccept(MeaningOp operation, int position)
@@ -925,7 +890,7 @@ internal sealed partial class ProgramDriver
             return;
         }
 
-        var held = form.WriteLiveInFlight(reachable, _build.Target, chosen.Parameters);
+        var held = form.WriteLiveInFlight(reachable, _build.Target, chosen.Parameters, StartMasks);
         Put(
             operation,
             _handlerReceivers.ContainsKey((program.Id, position)) ? held : FromHost(position, held));
@@ -995,14 +960,16 @@ internal sealed partial class ProgramDriver
 
         var chosen = _build.Description.Of(Requirement.Faults);
         Trace(EngineTrace.Raises, named.Bits);
-        Serving<IFaultsForm>(Requirement.Faults).WriteRaise(
+        var form = Serving<IFaultsForm>(Requirement.Faults);
+        form.WriteRaise(
             Family(Requirement.Faults, FaultReachable, null),
-            (int)named.Bits,
+            Apart(form.GetCarrier((int)named.Bits, chosen.Parameters)),
             operation.Operands.Count == 2
                 ? FaultObjectOf(ToHost(position, WordOf(operation, 1)))
                 : _build.Target.Constant(MeaningType.Reference, 0),
             _build.Target,
-            chosen.Parameters);
+            chosen.Parameters,
+            StartMasks);
 
         Searches(ReceiversOf(operation));
         DefersCleanup(ReceiversOf(operation), true);
@@ -1027,51 +994,20 @@ internal sealed partial class ProgramDriver
 
     private void WriteEscape(MeaningValue fault)
     {
-        var carried = _carried
-                      ?? throw new EmissionException(
-                          "This build has no Faults form and nothing turns a fault's name into a carrier.");
-
-        var named = _build.Target.Call(_carrier ??= FaultCarrier.Declare(_build.Target), [fault])
-                    ?? throw new EmissionException(
-                        "The name of a fault whose object the host contains is a value and the entry returned none.");
-
-        var carrier = _build.Target.Call(carried, [named])
-                      ?? throw new EmissionException(
-                          "A carrier is a value but the routine that produces one returned nothing.");
-
-        Serving<IFaultsForm>(Requirement.Faults).WriteCrossed(
-            Family(Requirement.Faults, FaultReachable, null),
-            fault,
-            carrier,
-            _build.Target,
-            _build.Description.Of(Requirement.Faults).Parameters);
-    }
-
-    private void WriteFaultStore()
-    {
-        if (!_build.Description.Set.Needs(Requirement.Faults)) return;
-
         var target = _build.Target;
-        var chosen = _build.Description.Of(Requirement.Faults);
         var form = Serving<IFaultsForm>(Requirement.Faults);
-        var chains = _build.Description.Set.Faults;
-        var carried = target.DeclareRoutine(FaultStored, WordMasks.Word, [WordMasks.Word]);
-        var named = target.Begin(carried)[0];
-        for (var name = 0; name < chains.Count; name++)
-        {
-            if (chains.Thrown(name) is null || name == chains.Root) continue;
+        var parameters = _build.Description.Of(Requirement.Faults).Parameters;
+        var code = form.WriteCode(target, parameters);
+        var carrier = target.Call(
+                          _carrier ??= FaultCarrier.Declare(target),
+                          [fault, code ?? target.Constant(WordMasks.Word, 0)])
+                      ?? throw new EmissionException(
+                          "The entry that gives the carrier of a host fault returned none.");
+        if (code is not null)
+            carrier = target.Split(carrier, code, new ValueCode((ulong)form.HostSeal(parameters)));
 
-            var past = target.Label();
-            target.GoToWhen(
-                target.Compare(MeaningRelation.Equal, named, target.Constant(WordMasks.Word, name)), false, past);
-
-            target.Return(target.Constant(WordMasks.Word, form.GetCarrier(name, chosen.Parameters)));
-            target.Mark(past);
-        }
-
-        target.Return(target.Constant(WordMasks.Word, form.GetCarrier(chains.Root, chosen.Parameters)));
-        target.End();
-        _carried = carried;
+        form.WriteRaise(
+            Family(Requirement.Faults, FaultReachable, null), carrier, fault, target, parameters, StartMasks);
     }
 
     private MeaningValue FaultObjectOf(MeaningValue word)
@@ -1124,12 +1060,14 @@ internal sealed partial class ProgramDriver
 
         if (_found is { } found) target.Write(found, WordOf(operation, 1 + (int)FaultPart.Receiver));
 
-        form.WriteCrossed(
+        var carrier = WordOf(operation, 1 + (int)FaultPart.Carrier);
+        form.WriteRaise(
             reachable,
+            carrier,
             FaultObjectOf(WordOf(operation, 1 + (int)FaultPart.Object)),
-            WordOf(operation, 1 + (int)FaultPart.Carrier),
             target,
-            chosen.Parameters);
+            chosen.Parameters,
+            StartMasks);
 
         WriteUnwound(position, ChainKey(program.Regions[region].Enclosing), null, false);
         target.Mark(away);
@@ -1157,7 +1095,7 @@ internal sealed partial class ProgramDriver
             (FaultPart)named.Bits switch
             {
                 FaultPart.Carrier => form.WriteInFlight(reachable, target, chosen.Parameters),
-                FaultPart.Object => form.WriteLiveInFlight(reachable, target, chosen.Parameters),
+                FaultPart.Object => form.WriteLiveInFlight(reachable, target, chosen.Parameters, StartMasks),
                 _ => _found is { } found ? target.Read(found) : NextNumber(SearchNone)
             });
 
@@ -1217,7 +1155,13 @@ internal sealed partial class ProgramDriver
             {
                 carrier ??= form.WriteInFlight(reachable, target, chosen.Parameters);
                 target.GoToWhen(
-                    form.WriteAccepts(reachable, receiver.Receiver, carrier, target, chosen.Parameters),
+                    form.WriteAccepts(
+                        reachable,
+                        target.Constant(WordMasks.Word, form.Accepting(receiver.Receiver, chosen.Parameters)),
+                        carrier,
+                        target,
+                        chosen.Parameters,
+                        StartMasks),
                     false,
                     past);
             }
@@ -1470,32 +1414,6 @@ internal sealed partial class ProgramDriver
         return Serving<IActivationForm>(Requirement.Activation).WriteAddressed(
             Family(Requirement.Activation, ActivationValues, null)[ActivationValueRoutines.Address],
             at,
-            _build.Target,
-            chosen.Parameters);
-    }
-
-    private MeaningValue RecordAt(int position)
-    {
-        var chosen = _build.Description.Of(Requirement.Activation);
-
-        return Serving<IActivationForm>(Requirement.Activation).WriteLive(
-            Family(Requirement.Activation, ActivationValues, null)[ActivationValueRoutines.Read],
-            Family(Requirement.Store, AddressableLocations, null),
-            position,
-            SiteKey(),
-            _build.Target,
-            chosen.Parameters);
-    }
-
-    private void StoreAt(int position, MeaningValue word)
-    {
-        var chosen = _build.Description.Of(Requirement.Activation);
-        Serving<IActivationForm>(Requirement.Activation).WriteHolds(
-            Family(Requirement.Activation, ActivationValues, null)[ActivationValueRoutines.Write],
-            Family(Requirement.Store, AddressableLocations, null),
-            position,
-            SiteKey(),
-            word,
             _build.Target,
             chosen.Parameters);
     }

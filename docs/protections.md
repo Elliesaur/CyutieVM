@@ -56,7 +56,7 @@ the rest of the program.
 | `erasure` | no | metadata stripper, secret registration stripper, guard stripper, interface stripper | Removes metadata the shipped module does not need. This includes the original methods, attributes and interfaces nothing uses. |
 | `dissolution` | no | reachability walk, type merger | Removes every type and member nothing reaches. Merges types to reveal less of the module's structure. |
 | `shaping` | no | round trip, inliner, signature draw, enum dissolver, residue check, engine inliner | Inlines the runtime's small routines, picks new signatures, dissolves enums and checks that no injected body names a type the copy removed. |
-| `naming` | no | guard survivors, message stripper, renamer, attribute stripper | Renames everything injected with names picked by the seed and strips exception messages and attributes. |
+| `naming` | no | guard survivors, message stripper, renamer, attribute stripper | Gives everything [another name](#names) and strips exception messages and attributes. |
 | `diversification` | yes | opening shuffler, engine live masks, engine image binder, mba diversifier, body diversifier, branch hardener, engine dispersal, engine split arms, engine constants, engine opaque edges, engine encoding, engine mba, engine number tricks | Rewrites the injected code itself so two builds of the same engine do not share bodies. It also puts keyed nonlinear identities on the engine's operators. |
 | `shuffling` | no | member shuffler, handler layout, region wrap | Shuffles member order and rearranges exception handlers. |
 | `integrity` | no | | Ties the program's constants to the assembly's data, code and metadata. See [integrity](#integrity). |
@@ -70,6 +70,25 @@ Naming no protections runs all of them once. `--protections branch,naming` runs 
 under `[protections]`. `loops`, `paths`, `traps`, `branch` and `integrity` can each be left out alone. The others follow
 one another. A build is refused when it leaves one out and keeps a protection that has to follow it. The message names
 both.
+
+### Names
+
+The seed picks a new name for everything in the output. That includes the engine and the classes of your program. There
+are two ways to do it:
+
+| Option | Names look like | What they tell an analyst |
+|---|---|---|
+| none | `ald39b6fee18d3`, `kl5ddfc777370e` | Nothing. All of them have the same shape. |
+| `--mislead` | `AdvanceBytecodeCell`, `BranchInterpreterHeaderSigned`, `AlignVerifierMap2` | Something wrong. They read like the source of a textbook virtual machine. |
+
+A misleading name has nothing to do with what its member does. A class of your shop may be called `BlockListFast` and
+the routine that adds two numbers `AlignFrameSlot`. Somebody who trusts the names looks in the wrong places. So does a
+tool that guesses from them. Somebody who ignores them loses nothing. The names cost no time at run time.
+
+In a config file this is `names = "misleading"` under `[engine]`.
+
+`--traceable-names` keeps the real names. It is for work on CyutieVM itself. Do not ship such a build. `--art` only
+changes the bench engine. Its names form a picture down the member lists of a decompiler.
 
 ### Loops and paths
 
@@ -172,8 +191,12 @@ sequenceDiagram
     end
 ```
 
-The unlock method must take one string or one character array the program allocated. Methods are named by their full
-signature as above. `--secret-rounds` sets the work factor of the derivation. The default is 4096.
+The unlock method must take one string or one character array the program allocated. Its own code runs once the key is
+derived. Methods are named by their full signature as above. `--secret-guard` can be given more than once.
+`--secret-rounds` sets the work factor of the derivation. The default is 4096.
+
+The password locks the code of a guarded method, its numbers, its texts and its tables of numbers. A text or table that a
+method without a guard uses as well stays readable. So does everything in the methods that a guarded one calls.
 
 The build report gives an upper bound on the password's strength in bits. A ten-character password was reported as at
 most 47 bits. Use a strong one. An attacker who has the assembly can guess offline.
@@ -315,24 +338,26 @@ fixed one computes wrong results. This needs `integrity` and no option.
 
 ## Integrity
 
-The `integrity` protection ties the program's own numbers to the finished assembly. Routines all over the engine each
-read a different part of the running image. Some read all of it. That includes the resources the program embeds. The
-constants the program computes with are masked with what those readings return. With `--anti-debug` the looks at the
-process are part of the same readings.
+The `integrity` protection ties the program's own numbers and texts to the finished assembly. Routines all over the
+engine each read a different part of the running image. Some read all of it. That includes the resources the program
+embeds. The constants the program computes with and its texts are masked with what those readings return. With
+`--anti-debug` the looks at the process are part of the same readings.
 
 ```mermaid
 flowchart LR
     IMAGE[Data, code, metadata and resources<br/>of the running image] --> R[Many separate readings]
     R --> N{Same bytes as<br/>the build wrote?}
-    N -->|yes| RIGHT[The program's constants are right]
-    N -->|no| WRONG[The constants are wrong<br/>and the program carries on]
+    N -->|yes| RIGHT[The program's constants<br/>and texts are right]
+    N -->|no| WRONG[They are wrong<br/>and the program carries on]
 ```
 
-There is no check to remove and no message. A changed assembly starts, runs and gives a wrong answer. That works best
-for a program that computes with large numbers of its own. A hash, a cipher and a licence check are examples. A program
-with few of them has its other constants tied as well. A changed copy of it usually fails with an exception. A small
-program only runs some of the readings. A change of a few bytes may then go unnoticed. `--anti-debug` and
-`--strict-binding` make this rare. Their late numbers follow from the whole assembly.
+There is no check to remove and no message. A changed assembly starts, runs and gives a wrong answer. Most of its texts
+are other ones. That goes for messages, file names and what the program compares its input with. A text stays sealed in
+memory until a method that uses it runs. Numbers work best in a program that computes with large ones of its own. A
+hash, a cipher and a licence check are examples. A program with few numbers and texts has its other constants tied as
+well. A changed copy of it usually fails with an exception. A small program only runs some of the readings. A change of
+a few bytes may then go unnoticed. `--anti-debug` and `--strict-binding` make this rare. Their late numbers follow from
+the whole assembly.
 
 The `tamper binding` line of the build report says how many readings the engine makes and how many of them only give
 wrong results. Names are part of the metadata. Renaming the members changes the readings too. Every protection that

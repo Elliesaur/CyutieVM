@@ -184,10 +184,7 @@ public sealed record CompileOptions
     public NestingMode Nesting { get; init; } = NestingMode.Forwarded;
 
     /// <summary>Gets the full names of the methods the secret guards.</summary>
-    internal IReadOnlyList<string> SecretGuards =>
-        SecretGuard is null
-            ? []
-            : SecretGuard.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    internal IReadOnlyList<string> SecretGuards => SecretGuard is null ? [] : SignatureList.Split(SecretGuard);
 
     /// <summary>Gets how many rounds the derivation of a secret's key runs.</summary>
     public int SecretRounds { get; init; } = SecretService.Rounds;

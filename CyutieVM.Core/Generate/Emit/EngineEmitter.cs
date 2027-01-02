@@ -88,6 +88,9 @@ internal sealed class EngineEmitter
         target.Forgets = collects || !(target.Isolates || home is not StateHome.Statics);
         target.Defers = collects && home is not StateHome.Statics && emission.EnteredOnce && !target.Isolates
                         && !description.Set.Needs(Requirement.Suspension);
+        if (description.Set.Needs(Requirement.ExtentAndLifetime))
+            target.PlaceCells(StoredClasses.ExtentOf(description).Places, emission.Seed);
+
         var managed = collects ? ManagedHeap.Declare(target, kept.Heap!, emission.Heap!) : null;
 
         var bound = BoundKeyBytes.Choose(keys, kept.Unmasks);
@@ -156,6 +159,8 @@ internal sealed class EngineEmitter
                 drive.Entries.Where(pair => returning.Contains(pair.Key)).Select(pair => pair.Value).ToHashSet());
         }
 
+        target.PlaceSites();
+
         // This must follow the isolating pass. The access a collection uses to reach a block's locations then takes
         // that block. It also lets a thread park at every host call an isolated routine makes.
         if (managed is not null)
@@ -171,9 +176,14 @@ internal sealed class EngineEmitter
 
         if (target.Intern is { } mints) HostHandles.Behind(mints)?.Forgetting?.Write(target, build);
 
+        target.HideBlocks();
+
         // Runs after the collection and the table marking to move their roots too. It must run before any body is cut
         // or shaped.
         var housed = target.House(home, order, emission.EnteredOnce, [.. drive.Entries.Values]);
+
+        target.WriteBooks(emission.Seed);
+        target.ShareBodies(emission.Seed);
 
         BodySplitter.Spread(target);
 
@@ -355,17 +365,19 @@ internal sealed class EngineEmitter
         var description = emission.Description;
         if (!description.Set.Needs(Requirement.Faults)) return;
 
+        var chosen = description.Of(Requirement.Faults);
+        if (FormCatalog.ProviderOf(chosen) is not IFaultsForm form) return;
+
+        var seal = form.HostSeal(chosen.Parameters);
         var chains = description.Set.Faults;
-        List<(int Name, string Thrown, int Depth)> named = [];
-        for (var name = 0; name < chains.Count; name++)
-            if (chains.Thrown(name) is { } thrown)
-                named.Add((name, thrown, chains.Chain(name).Count));
-
-        List<(int Name, string Thrown)> deepestFirst = [];
-        foreach (var (name, thrown, _) in named.OrderByDescending(one => one.Depth))
-            deepestFirst.Add((name, thrown));
-
-        FaultCarrier.SupplyTo(target, deepestFirst, chains.Root);
+        List<(long Carrier, string Thrown)> deepestFirst =
+        [
+            .. Enumerable.Range(0, chains.Count)
+                .Where(name => name != chains.Root && chains.Thrown(name) is not null)
+                .OrderByDescending(name => chains.Chain(name).Count)
+                .Select(name => (form.GetCarrier(name, chosen.Parameters) ^ seal, chains.Thrown(name)!))
+        ];
+        FaultCarrier.SupplyTo(target, deepestFirst, form.GetCarrier(chains.Root, chosen.Parameters) ^ seal);
     }
 
     private static IReadOnlyList<(long Carrier, string Thrown)> Chained(EngineEmission emission)
@@ -377,10 +389,11 @@ internal sealed class EngineEmitter
         if (FormCatalog.ProviderOf(chosen) is not IFaultsForm form) return [];
 
         var chains = ReachableFaults.ChainsOf(chosen.Parameters);
+        var seal = form.HostSeal(chosen.Parameters);
         List<(long Carrier, string Thrown)> made = [];
         for (var name = 0; name < chains.Count; name++)
             if (chains.Thrown(name) is { } thrown)
-                made.Add((form.GetCarrier(name, chosen.Parameters), thrown));
+                made.Add((form.GetCarrier(name, chosen.Parameters) ^ seal, thrown));
 
         return made;
     }
@@ -390,7 +403,6 @@ internal sealed class EngineEmitter
         if (!emission.Description.Set.Needs(Requirement.Suspension)) return;
 
         FakeFrame.SupplyTo(target, target.Handles);
-        ActivationResult.SupplyTo(target);
     }
 
     private static IReadOnlySet<MethodDefinition> StoreRoutines(

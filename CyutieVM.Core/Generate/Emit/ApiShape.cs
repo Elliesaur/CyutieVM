@@ -6,7 +6,6 @@ namespace CyutieVM.Core.Generate.Emit;
 internal sealed class ApiShape
 {
     public ApiShape(
-        FrameworkInterface face,
         string name,
         IReadOnlyList<MeaningType> held,
         IReadOnlyList<ApiMethod> members)
@@ -17,21 +16,24 @@ internal sealed class ApiShape
             if (type is null)
                 throw new ArgumentException("A value of this face has no type.", nameof(held));
 
-        if (members.Count != Shapes(face).Count)
+        if (members.Count != Shapes.Count)
             throw new ArgumentException(
-                $"The {face} face declares {Shapes(face).Count} members and {members.Count} were declared.",
-                nameof(members));
+                $"A face has {Shapes.Count} members and {members.Count} were declared.", nameof(members));
 
-        Face = face;
         Name = name;
         ValueTypes = held;
         Members = members;
     }
 
-    /// <summary>Gets the integer type used for a framework's version token and flag value.</summary>
-    public static MeaningType Token { get; } = new(16, true, false, false);
-
-    public FrameworkInterface Face { get; }
+    /// <summary>Gets the members of a face in the order both targets declare them.</summary>
+    public static IReadOnlyList<(string Name, MeaningType? Result, IReadOnlyList<MeaningType> Parameters)> Shapes
+    {
+        get;
+    } =
+    [
+        ("carriesOn", null, []),
+        ("takesTheMachine", null, [MeaningType.Reference])
+    ];
 
     public string Name { get; }
 
@@ -40,28 +42,6 @@ internal sealed class ApiShape
 
     /// <summary>Gets the members in the order <see cref="Shapes" /> lists them.</summary>
     public IReadOnlyList<ApiMethod> Members { get; }
-
-    /// <summary>Returns the members of one face in the order both targets declare them.</summary>
-    public static IReadOnlyList<(string Name, MeaningType? Result, IReadOnlyList<MeaningType> Parameters)> Shapes(
-        FrameworkInterface face)
-    {
-        return face switch
-        {
-            FrameworkInterface.Resumption =>
-            [
-                ("carriesOn", null, []),
-                ("takesTheMachine", null, [MeaningType.Reference])
-            ],
-            FrameworkInterface.Completion =>
-            [
-                ("answers", MeaningType.Reference, [Token]),
-                ("reportsStatus", Token, [Token]),
-                ("subscribes", null, [MeaningType.Reference, MeaningType.Reference, Token, Token]),
-                ("answersNothing", null, [Token])
-            ],
-            _ => throw new EmissionException($"No framework face is called {face}.")
-        };
-    }
 
     public void AssertContains(IReadOnlyList<MeaningValue> held)
     {
@@ -82,6 +62,6 @@ internal sealed class ApiShape
 
     public override string ToString()
     {
-        return $"the {Face} face '{Name}'";
+        return $"the face '{Name}'";
     }
 }

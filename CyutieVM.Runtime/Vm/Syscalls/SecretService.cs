@@ -70,6 +70,8 @@ public static class SecretService
         for (var ordinal = 0; ordinal < regions.Length; ordinal++)
             decryptor.Bind(regions[ordinal], KeyOf(derived, ordinal));
 
+        Array.Clear(derived);
+
         return 0;
     }
 

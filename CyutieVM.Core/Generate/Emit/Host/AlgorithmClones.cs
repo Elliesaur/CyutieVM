@@ -597,18 +597,29 @@ internal sealed class AlgorithmClones
         var body = method.CilMethodBody!;
         var code = body.Instructions;
 
+        var derived = new CilLocalVariable(Bytes(module));
+        var key = new CilLocalVariable(Bytes(module));
+        body.LocalVariables.Add(derived);
+        body.LocalVariables.Add(key);
+
         code.Add(CilOpCodes.Ldarg_0);
         code.Add(CilOpCodes.Call, Run(module));
         code.Add(CilOpCodes.Ldc_I4_0);
         code.Add(CilOpCodes.Newarr, module.CorLibTypeFactory.Byte.ToTypeDefOrRef());
         code.Add(CilOpCodes.Ldc_I4, workFactor);
         code.Add(CilOpCodes.Call, derive);
+        code.Add(CilOpCodes.Stloc, derived);
+        code.Add(CilOpCodes.Ldloc, derived);
         code.Add(CilOpCodes.Ldarg_1);
         RunWriting.WriteWord(body, module);
         code.Add(CilOpCodes.Ldc_I4, Places);
         code.Add(CilOpCodes.Call, expand);
+        code.Add(CilOpCodes.Stloc, key);
+        code.Add(CilOpCodes.Ldloc, key);
         code.Add(CilOpCodes.Ldc_I4_0);
         RunWriting.ReadWord(body, module);
+        RunWriting.Clear(body, module, derived);
+        RunWriting.Clear(body, module, key);
         code.Add(CilOpCodes.Ret);
 
         return method;
@@ -624,7 +635,8 @@ internal sealed class AlgorithmClones
         var length = new CilLocalVariable(module.CorLibTypeFactory.Int32);
         var stream = new CilLocalVariable(Bytes(module));
         var at = new CilLocalVariable(module.CorLibTypeFactory.Int32);
-        foreach (var local in new[] { part, length, stream, at }) body.LocalVariables.Add(local);
+        var key = new CilLocalVariable(Bytes(module));
+        foreach (var local in new[] { part, length, stream, at, key }) body.LocalVariables.Add(local);
 
         code.Add(CilOpCodes.Ldarg_0);
         code.Add(CilOpCodes.Call, Run(module));
@@ -643,11 +655,14 @@ internal sealed class AlgorithmClones
 
         code.Add(masks);
         RunWriting.WriteWord(body, module);
+        code.Add(CilOpCodes.Stloc, key);
+        code.Add(CilOpCodes.Ldloc, key);
         code.Add(CilOpCodes.Ldc_I4_0);
         code.Add(CilOpCodes.Newarr, module.CorLibTypeFactory.Byte.ToTypeDefOrRef());
         code.Add(CilOpCodes.Ldloc, length);
         code.Add(CilOpCodes.Call, expand);
         code.Add(CilOpCodes.Stloc, stream);
+        RunWriting.Clear(body, module, key);
         code.Add(CilOpCodes.Ldc_I4_0);
         code.Add(CilOpCodes.Stloc, at);
 

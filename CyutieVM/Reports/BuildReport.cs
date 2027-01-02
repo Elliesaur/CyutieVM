@@ -41,8 +41,7 @@ internal sealed class BuildReport
         WriteSecret(writer, report);
 
         if (Options.NameStyle != InjectedNameStyle.Chosen)
-            Line(writer, "names",
-                $"{Options.NameStyle.ToString().ToLowerInvariant()} in a development build that must not ship");
+            Line(writer, "names", Names());
 
         // A build that protects its output again counts that output as the input of the outermost compile.
         var considered = report.MethodsVirtualized + report.MethodsRefused;
@@ -87,6 +86,13 @@ internal sealed class BuildReport
         if (Arguments.UseDevelopmentKeys) return "fixed development keys that must not ship";
 
         return Arguments.Nonce is { } nonce ? $"mark '{Mark}', nonce {nonce}" : $"fresh, mark '{Mark}'";
+    }
+
+    private string Names()
+    {
+        return Options.NameStyle == InjectedNameStyle.Traceable
+            ? "traceable in a development build that must not ship"
+            : Options.NameStyle.ToString().ToLowerInvariant();
     }
 
     private void WriteEngine(TextWriter writer, ProtectionReport report)

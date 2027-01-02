@@ -116,16 +116,16 @@ internal sealed class MeaningTarget : IEngineTarget
     }
 
     /// <summary>Declares the interface's members as programs and the host call that creates an instance.</summary>
-    public ApiShape DeclareInterface(FrameworkInterface face, string name, IReadOnlyList<MeaningType> held)
+    public ApiShape DeclareInterface(string name, IReadOnlyList<MeaningType> held)
     {
         RefusedTwice(name);
 
         List<ApiMethod> members = [];
-        foreach (var (member, result, parameters) in ApiShape.Shapes(face))
+        foreach (var (member, result, parameters) in ApiShape.Shapes)
             members.Add(DeclareRoutine($"{name}.{member}", result, [.. held, .. parameters]));
 
         Expects(Qualified(name));
-        var declared = new ApiShape(face, name, held, members);
+        var declared = new ApiShape(name, held, members);
         _makes[declared] = DeclareHostCall(name, MeaningType.Reference, held);
 
         return declared;

@@ -145,20 +145,22 @@ internal sealed class TypeTestRule : ILoweringRule
                 ? (emitter.EmitFrameworkIsInst(frameworkIndex, operands[0]), Width.Int64)
                 : (emitter.EmitFrameworkCast(frameworkIndex, operands[0]), Width.Int64);
 
+        var keyed = context.IsKeyedTest(instruction);
+
         // The host tests host objects and keys test engine objects. Each rejects the other kind.
         if (referenceTest
             && (context.TryMixedTypeTestOf(instruction, out var hostIndex, out var ownKeys, out _)
                 || context.TryHostTypeTestOf(instruction, out hostIndex, out ownKeys)))
             return instruction.OpCode.Code == CilCode.Isinst
-                ? (emitter.EmitMixedIsInst(hostIndex, ownKeys, operands[0]), Width.Int64)
-                : (emitter.EmitMixedCast(hostIndex, ownKeys, operands[0]), Width.Int64);
+                ? (emitter.EmitMixedIsInst(hostIndex, ownKeys, operands[0], keyed), Width.Int64)
+                : (emitter.EmitMixedCast(hostIndex, ownKeys, operands[0], keyed), Width.Int64);
 
         if (!context.TryTypeIdOf(instruction, out var typeId, out var refusal))
         {
             if (context.TryTypeIdsOf(instruction, out var below, out _) && below.Count > 0)
                 return instruction.OpCode.Code is CilCode.Isinst
-                    ? (emitter.EmitIsInst(below, operands[0]), Width.Int64)
-                    : (emitter.EmitCast(below, operands[0]), Width.Int64);
+                    ? (emitter.EmitIsInst(below, operands[0], keyed), Width.Int64)
+                    : (emitter.EmitCast(below, operands[0], keyed), Width.Int64);
 
             throw context.Unsupported(instruction,
                 "A type test needs a target that has its own unambiguous opaque key but here "
@@ -171,8 +173,9 @@ internal sealed class TypeTestRule : ILoweringRule
         {
             // A reference target makes unbox.any exactly a castclass.
             CilCode.Castclass or CilCode.Unbox_Any =>
-                (core.EmitCast(Accepted(context, instruction, typeId), operands[0]), Width.Int64),
-            CilCode.Isinst => (core.EmitIsInst(Accepted(context, instruction, typeId), operands[0]), Width.Int64),
+                (core.EmitCast(Accepted(context, instruction, typeId), operands[0], keyed), Width.Int64),
+            CilCode.Isinst =>
+                (core.EmitIsInst(Accepted(context, instruction, typeId), operands[0], keyed), Width.Int64),
             _ => throw context.Unsupported(instruction,
                 $"{nameof(TypeTestRule)} was given {instruction.OpCode.Code} but does not claim it.")
         };

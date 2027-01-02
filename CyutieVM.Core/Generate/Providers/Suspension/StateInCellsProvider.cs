@@ -1,6 +1,7 @@
 using CyutieVM.Core.EGraph;
 using CyutieVM.Core.Generate.Emit;
 using CyutieVM.Core.Generate.Forms;
+using CyutieVM.Core.Generate.Forms.Routines;
 using CyutieVM.Core.Generate.Meaning;
 using CyutieVM.Core.Generate.Providers.Activation;
 using CyutieVM.Core.Generate.Providers.ExtentAndLifetime;
@@ -20,12 +21,6 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
 
     private const string CellLocations = "cell-locations";
 
-    private const string ReferenceWidth = "reference-width";
-
-    private const string ReferenceStep = "reference-step";
-
-    private const string ReferenceOrigin = "reference-origin";
-
     private const string PositionBits = "position-bits";
 
     private const string PositionFold = "position-fold";
@@ -35,8 +30,6 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
     private const string Rotation = "name-turn";
 
     private const string CursorLocation = "suspensionCursor";
-    private const string ReferenceRun = "suspensionReferences";
-
     private const string ClaimRun = "suspensionClaims";
 
     private const string ClaimHint = "suspensionClaimHint";
@@ -46,24 +39,17 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
     private const string PositionInRoutine = "suspensionPositionIn";
     private const string PlaceOfRoutine = "suspensionPlaceOf";
     private const string SitsRoutine = "suspensionSits";
-    private const string ReferenceSitsRoutine = "suspensionReferenceSits";
     private const string TakesRoutine = "suspensionTakes";
     private const string StopsAtRoutine = "suspensionStopsAt";
     private const string ClaimsFromRoutine = "suspensionClaimsFrom";
 
     private const ulong Domain = 0x53_55_53_50_43_45_4C_4CUL;
 
-    private const int ReservedFields = 4;
-
-    private const int ReservedReferences = 3;
+    private const int ReservedFields = 1;
 
     private const int LeastWords = 8;
 
     private const int WordSpan = 16;
-
-    private const int LeastReferenceBits = 1;
-
-    private const int ReferenceBitSpan = 2;
 
     private const int SlotDoublings = 1;
 
@@ -112,11 +98,6 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         var origin = (long)(words.Next() % (ulong)width);
         var reserved = Suspensions.PickPositions(Free(kept, width, step, origin), ReservedFields, words);
 
-        var references = 1 << (LeastReferenceBits + (int)(words.Next() % ReferenceBitSpan));
-        var referenceWidth = references + ReservedReferences;
-        var referenceStep = unchecked((long)(words.Next() | 1UL));
-        var referencePlaces = Suspensions.PickPositions(Above(references, referenceWidth), ReservedReferences, words);
-
         var free = Suspensions.ExtentOf(chosenSoFar).FreeOf(
             Requirement.Suspension,
             LifetimeClass.Dynamic,
@@ -135,22 +116,11 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
             .WithChoice(Suspensions.ResumptionNames, SlotAndPosition)
             .WithNumber(Suspensions.Outstanding, slots)
             .WithNumber(Suspensions.SavedWords, kept)
-            .WithNumber(Suspensions.SavedReferences, references)
             .WithNumber(Suspensions.RecordWidth, width)
             .WithNumber(Suspensions.SaveStep, step)
             .WithNumber(Suspensions.SaveOrigin, origin)
             .WithNumber(Suspensions.ClaimAt, reserved[0])
-            .WithNumber(Suspensions.StatusAt, reserved[1])
-            .WithNumber(Suspensions.VersionAt, reserved[2])
-            .WithNumber(Suspensions.FlagsAt, reserved[3])
-            .WithNumber(Suspensions.ResultAt, referencePlaces[0])
-            .WithNumber(Suspensions.ContinuationAt, referencePlaces[1])
-            .WithNumber(Suspensions.StateAt, referencePlaces[2])
             .WithNumber(Suspensions.ClaimValue, unchecked((long)(words.Next() | 1UL)))
-            .WithNumber(Suspensions.ReferenceLocations, slots * referenceWidth)
-            .WithNumber(ReferenceWidth, referenceWidth)
-            .WithNumber(ReferenceStep, referenceStep)
-            .WithNumber(ReferenceOrigin, (long)(words.Next() % (ulong)references))
             .WithNumber(CellsOrigin, cells)
             .WithNumber(CellLocations, cells + slots * width)
             .WithNumber(PositionBits, bits)
@@ -170,15 +140,14 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
     /// </summary>
     public long ClaimsFor(LifetimeClass lifetime, RequirementSet set)
     {
-        return lifetime is LifetimeClass.Dynamic && Fits(set)
+        return lifetime is LifetimeClass.Dynamic && set.SuspensionBound > 0
             ? Suspensions.SlotsFor(set) * (long)Widened(WordsNeeded(set) + WordSpan - 1 + ReservedFields)
             : 0;
     }
 
-    /// <summary>Determines whether the set proves the bound on suspensions that a fixed run of slots needs.</summary>
-    public bool Fits(RequirementSet set)
+    public string? GetMisfitReason(RequirementSet set)
     {
-        return set.SuspensionBound > 0;
+        return Suspensions.GetUnboundedReason(set);
     }
 
     public int Outstanding(FormParameters parameters)
@@ -189,11 +158,6 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
     public int CountValues(FormParameters parameters)
     {
         return (int)parameters.Number(Suspensions.SavedWords);
-    }
-
-    public int CountReferences(FormParameters parameters)
-    {
-        return (int)parameters.Number(Suspensions.SavedReferences);
     }
 
     public long Naming(long held, long position, FormParameters parameters)
@@ -236,7 +200,7 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         FormParameters parameters)
     {
         Suspensions.WriteKeep(
-            resumable, locations, resumption, PositionOf(field, kept.Type, parameters), kept, target);
+            resumable, locations, resumption, PositionOf(field, parameters), kept, target);
     }
 
     public MeaningValue WriteRecover(
@@ -244,12 +208,11 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         IReadOnlyList<ApiMethod> locations,
         MeaningValue resumption,
         int field,
-        MeaningType type,
         IEngineTarget target,
         FormParameters parameters)
     {
         return Suspensions.WriteRecover(
-            resumable, locations, resumption, PositionOf(field, type, parameters), type, target, Name);
+            resumable, locations, resumption, PositionOf(field, parameters), target, Name);
     }
 
     public void WriteResume(
@@ -258,7 +221,7 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         IEngineTarget target,
         FormParameters parameters)
     {
-        Suspensions.WriteNothing(resumable, 5, resumption, target);
+        Suspensions.WriteNothing(resumable, SuspensionRoutines.Resume, resumption, target);
     }
 
     public void WriteGiveUp(
@@ -267,7 +230,7 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         IEngineTarget target,
         FormParameters parameters)
     {
-        Suspensions.WriteNothing(resumable, 6, resumption, target);
+        Suspensions.WriteNothing(resumable, SuspensionRoutines.Free, resumption, target);
     }
 
     public MeaningValue WriteResumedThrough(
@@ -276,30 +239,12 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         IEngineTarget target,
         FormParameters parameters)
     {
-        return Suspensions.WriteOne(resumable, 7, resumption, target, Name);
+        return Suspensions.WriteOne(resumable, SuspensionRoutines.Resumption, resumption, target, Name);
     }
 
-    public MeaningValue WriteCompletedThrough(
-        IReadOnlyList<ApiMethod> resumable,
-        MeaningValue resumption,
-        IEngineTarget target,
-        FormParameters parameters)
+    private long PositionOf(int field, FormParameters parameters)
     {
-        return Suspensions.WriteOne(resumable, 8, resumption, target, Name);
-    }
-
-    private long PositionOf(int field, MeaningType type, FormParameters parameters)
-    {
-        if (type.IsReference)
-        {
-            Suspensions.AssertField(field, CountReferences(parameters), "host references", Name);
-
-            return Suspensions.Stepped(
-                field, parameters.Number(ReferenceStep), parameters.Number(ReferenceOrigin),
-                parameters.Number(Suspensions.SavedReferences));
-        }
-
-        Suspensions.AssertField(field, CountValues(parameters), "words", Name);
+        Suspensions.AssertField(field, CountValues(parameters), Name);
 
         return Suspensions.PlaceOf(field, parameters);
     }
@@ -327,14 +272,6 @@ internal sealed partial class StateInCellsProvider : ISuspensionForm, IClaimsRun
         for (var place = 0L; place < width; place++)
             if (!taken.Contains(place))
                 free.Add(place);
-
-        return free;
-    }
-
-    private static List<long> Above(int kept, int width)
-    {
-        List<long> free = [];
-        for (var place = (long)kept; place < width; place++) free.Add(place);
 
         return free;
     }

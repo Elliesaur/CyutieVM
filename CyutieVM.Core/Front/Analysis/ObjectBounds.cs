@@ -77,8 +77,9 @@ internal sealed class ObjectBounds
         if (PassedDelegates.IsDelegate(type) || name is "System.Delegate" or "System.MulticastDelegate")
             return ObjectKinds.Delegate;
 
+        // A struct behind an interface of the module is an object of the class that holds it.
         if (OwnDefinitions.FindType(type) is { } own && own.DeclaringModule == _module)
-            return own.IsInterface ? ObjectKinds.Own | ObjectKinds.Boxed | delegates : ObjectKinds.Own | delegates;
+            return ObjectKinds.Own | delegates;
 
         if (type.GetUnderlyingTypeDefOrRef() is { } framework && IsInterface(framework))
             return (ObjectKinds.All & ~ObjectKinds.Delegate) | delegates;

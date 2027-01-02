@@ -14,7 +14,8 @@ internal interface IMaskingForm : IFormProvider
     IReadOnlyList<(long Slot, long Ordinal)> GetRelationValues(FormParameters parameters);
 
     /// <summary>
-    ///     Returns the slots whose value may fold the run's value. No stored value is related over these.
+    ///     Returns the slots whose value may fold the run's value. What the build stored over these is masked again
+    ///     when the run starts.
     /// </summary>
     IReadOnlyList<long> RunKeyedSlots(FormParameters parameters)
     {
@@ -28,6 +29,9 @@ internal interface IMaskingForm : IFormProvider
     {
         return false;
     }
+
+    /// <summary>Gets whether a temporary gets another mask each time it is read or written.</summary>
+    bool Recoats => false;
 
     /// <summary>Returns how many values the entry writes besides the derived ones. A site reads them.</summary>
     int Hoists(FormParameters parameters)

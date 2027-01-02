@@ -37,6 +37,31 @@ internal sealed class ValueEqualityMembers
             rewrite.Equate(compared);
     }
 
+    /// <summary>
+    ///     Gives a struct the equality and the hash it inherits as its own members. Its boxes are compared with them.
+    /// </summary>
+    public static void WriteInherited(ModuleDefinition module, TypeDefinition type)
+    {
+        if (OwnEquals(type) is not null) return;
+
+        var members = new ValueEqualityMembers(module);
+        var fields = new MethodDefinition(
+            "HasSameFields",
+            MethodAttributes.Private | MethodAttributes.HideBySig,
+            MethodSignature.CreateInstance(members._corlib.Boolean, [type.ToTypeSignature(true)]));
+        fields.CilMethodBody = members.FieldByField(type);
+        type.Methods.Add(fields);
+
+        var equals = new MethodDefinition(
+            "Equals",
+            MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig,
+            MethodSignature.CreateInstance(members._corlib.Boolean, [members._corlib.Object]));
+        equals.CilMethodBody = Unboxing(type, fields);
+        type.Methods.Add(equals);
+
+        if (!type.Methods.Any(IsOwnHash)) type.Methods.Add(members.WriteHash(type));
+    }
+
     // The structs in the fields of a compared struct are compared too.
     private List<TypeDefinition> Compared()
     {
@@ -117,13 +142,17 @@ internal sealed class ValueEqualityMembers
             AddEquals(type, self);
         }
 
-        if (type.Methods.Any(IsOwnHash)) return;
+        if (!type.Methods.Any(IsOwnHash)) type.Methods.Add(WriteHash(type));
+    }
 
-        var hash = new MethodDefinition("GetHashCode",
+    private MethodDefinition WriteHash(TypeDefinition type)
+    {
+        return new MethodDefinition("GetHashCode",
             MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig,
-            MethodSignature.CreateInstance(_corlib.Int32));
-        hash.CilMethodBody = Hashed(type);
-        type.Methods.Add(hash);
+            MethodSignature.CreateInstance(_corlib.Int32))
+        {
+            CilMethodBody = Hashed(type)
+        };
     }
 
     private void AddEquals(TypeDefinition type, TypeSignature self)
@@ -146,6 +175,25 @@ internal sealed class ValueEqualityMembers
         body.Instructions.Add(CilOpCodes.Box, type);
         body.Instructions.Add(CilOpCodes.Call, own);
         body.Instructions.Add(CilOpCodes.Ret);
+
+        return body;
+    }
+
+    private static CilMethodBody Unboxing(TypeDefinition type, MethodDefinition fields)
+    {
+        var body = new CilMethodBody();
+        var code = body.Instructions;
+        var differ = new CilInstruction(CilOpCodes.Ldc_I4_0);
+        code.Add(CilOpCodes.Ldarg_1);
+        code.Add(CilOpCodes.Isinst, type);
+        code.Add(CilOpCodes.Brfalse, new CilInstructionLabel(differ));
+        code.Add(CilOpCodes.Ldarg_0);
+        code.Add(CilOpCodes.Ldarg_1);
+        code.Add(CilOpCodes.Unbox_Any, type);
+        code.Add(CilOpCodes.Call, fields);
+        code.Add(CilOpCodes.Ret);
+        code.Add(differ);
+        code.Add(CilOpCodes.Ret);
 
         return body;
     }

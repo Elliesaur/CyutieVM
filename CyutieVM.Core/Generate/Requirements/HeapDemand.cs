@@ -1,3 +1,4 @@
+using CyutieVM.Core.Front.Analysis;
 using CyutieVM.Core.Generate.Meaning;
 
 namespace CyutieVM.Core.Generate.Requirements;
@@ -371,7 +372,7 @@ internal sealed class HeapDemand
     private static bool[] Cyclic(MeaningProgram program)
     {
         var count = program.Operations.Count;
-        var successors = new List<int>[count];
+        var successors = new IReadOnlyList<int>[count];
         for (var at = 0; at < count; at++)
         {
             var operation = program.Operations[at];
@@ -391,90 +392,7 @@ internal sealed class HeapDemand
             successors[at] = next;
         }
 
-        var cyclic = new bool[count];
-        foreach (var component in Components(successors))
-        {
-            if (component.Count > 1)
-            {
-                foreach (var at in component) cyclic[at] = true;
-
-                continue;
-            }
-
-            var only = component[0];
-            if (successors[only].Contains(only)) cyclic[only] = true;
-        }
-
-        return cyclic;
-    }
-
-    private static List<List<int>> Components(List<int>[] successors)
-    {
-        var count = successors.Length;
-        var index = new int[count];
-        var low = new int[count];
-        var onStack = new bool[count];
-        Array.Fill(index, -1);
-        Stack<int> stack = new();
-        List<List<int>> components = [];
-        var next = 0;
-
-        for (var root = 0; root < count; root++)
-        {
-            if (index[root] >= 0) continue;
-
-            Stack<(int Node, int Edge)> walk = new();
-            walk.Push((root, 0));
-            index[root] = low[root] = next++;
-            stack.Push(root);
-            onStack[root] = true;
-
-            while (walk.Count > 0)
-            {
-                var (node, edge) = walk.Pop();
-                if (edge < successors[node].Count)
-                {
-                    walk.Push((node, edge + 1));
-                    var to = successors[node][edge];
-                    if (to < 0 || to >= count) continue;
-
-                    if (index[to] < 0)
-                    {
-                        index[to] = low[to] = next++;
-                        stack.Push(to);
-                        onStack[to] = true;
-                        walk.Push((to, 0));
-                    }
-                    else if (onStack[to])
-                    {
-                        low[node] = Math.Min(low[node], index[to]);
-                    }
-
-                    continue;
-                }
-
-                if (walk.Count > 0)
-                {
-                    var parent = walk.Peek().Node;
-                    low[parent] = Math.Min(low[parent], low[node]);
-                }
-
-                if (low[node] != index[node]) continue;
-
-                List<int> component = [];
-                int member;
-                do
-                {
-                    member = stack.Pop();
-                    onStack[member] = false;
-                    component.Add(member);
-                } while (member != node);
-
-                components.Add(component);
-            }
-        }
-
-        return components;
+        return Cycles.Find(successors, Enumerable.Range(0, count));
     }
 
     private static long SaturatingSum(long left, long right)

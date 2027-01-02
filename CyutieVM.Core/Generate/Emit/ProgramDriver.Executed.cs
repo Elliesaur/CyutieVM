@@ -941,7 +941,7 @@ internal sealed partial class ProgramDriver
         }
 
         var turns = _rotating ? 1 : 0;
-        var top = (_lockedAt.Count > 0 ? _lockedAt.Values.Min() : Constants() - _literals.Count) - 1;
+        var top = (_lockedAt.Count > 0 ? _lockedAt.Values.Min() : Constants() - TextLocations) - 1;
         var tables = _tables.Sum(table => table.Words);
         var words = _tables.Sum(table => table.Records.Sum(record => record.Words.Length + turns));
         var floor = top - tables - words + 1;

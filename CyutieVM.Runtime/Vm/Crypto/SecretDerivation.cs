@@ -10,7 +10,7 @@ public static class SecretDerivation
     /// <param name="secret">The secret the key is derived from.</param>
     /// <param name="salt">The build's own salt of at most <see cref="MaxSaltBytes" /> bytes.</param>
     /// <param name="rounds">The number of iterations. It must be at least one.</param>
-    /// <returns>The derived key with the length of one digest.</returns>
+    /// <returns>The derived key with the length of one digest. The caller clears it.</returns>
     /// <exception cref="ArgumentNullException">Occurs when either array is <c>null</c>.</exception>
     /// <exception cref="ArgumentException">Occurs when the salt is longer than a key may be.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Occurs when the rounds are fewer than one.</exception>
@@ -26,8 +26,11 @@ public static class SecretDerivation
                 "A derivation runs at least one round.");
 #endif
 
-        var key = Blake2s.Digest(secret, salt);
-        var message = new byte[Blake2s.DigestBytes + 4];
+        // What leads to the key is cleared. A collection may copy an array unless it is pinned.
+        var key = GC.AllocateArray<byte>(Blake2s.DigestBytes, pinned: true);
+        var message = GC.AllocateArray<byte>(Blake2s.DigestBytes + 4, pinned: true);
+        var work = GC.AllocateArray<uint>(Blake2s.WorkWords, pinned: true);
+        Blake2s.Digest(secret, salt, key, work);
         for (var round = 0; round < rounds; round++)
         {
             for (var i = 0; i < Blake2s.DigestBytes; i++) message[i] = key[i];
@@ -35,8 +38,11 @@ public static class SecretDerivation
             message[Blake2s.DigestBytes + 1] = (byte)(round >> 8);
             message[Blake2s.DigestBytes + 2] = (byte)(round >> 16);
             message[Blake2s.DigestBytes + 3] = (byte)(round >> 24);
-            key = Blake2s.Digest(message, key);
+            Blake2s.Digest(message, key, key, work);
         }
+
+        Array.Clear(message);
+        Array.Clear(work);
 
         return key;
     }
@@ -65,6 +71,8 @@ public static class SecretDerivation
         var message = new byte[info.Length + 4];
         for (var i = 0; i < info.Length; i++) message[i] = info[i];
 
+        var piece = new byte[Blake2s.DigestBytes];
+        var work = new uint[Blake2s.WorkWords];
         var at = 0;
         for (var block = 0; at < length; block++)
         {
@@ -73,9 +81,12 @@ public static class SecretDerivation
             message[info.Length + 2] = (byte)(block >> 16);
             message[info.Length + 3] = (byte)(block >> 24);
 
-            var piece = Blake2s.Digest(message, key);
+            Blake2s.Digest(message, key, piece, work);
             for (var i = 0; i < piece.Length && at < length; i++) expanded[at++] = piece[i];
         }
+
+        Array.Clear(piece);
+        Array.Clear(work);
 
         return expanded;
     }

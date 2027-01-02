@@ -25,11 +25,8 @@ internal sealed class EngineProbe
 
     public bool IsResumed { get; init; }
 
-    /// <summary>Gets how many times the host enters, resumes and reads a completion.</summary>
+    /// <summary>Gets how many times the host enters and resumes the program.</summary>
     public int RepeatCount { get; init; } = 1;
-
-    /// <summary>Gets the status a correct completion reports or <c>null</c> if the probe reads none.</summary>
-    public int? Status { get; init; }
 
     /// <summary>Gets the reason the drive declines these programs or <c>null</c> if it writes them.</summary>
     public string? RefusalReason { get; init; }

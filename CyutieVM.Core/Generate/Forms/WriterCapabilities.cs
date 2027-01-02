@@ -23,15 +23,14 @@ internal static class WriterCapabilities
                 ["fault-reachable"] =
                 [
                     "WriteRaise", "WriteAll", "WriteAccepts", "WriteClear", "WriteCarriesOn",
-                    "WriteUnwinding", "WriteLeave", "WriteCrossed"
+                    "WriteUnwinding", "WriteLeave"
                 ]
             },
             [Requirement.Suspension] = new Dictionary<string, IReadOnlyList<string>>
             {
                 ["resumable"] =
                 [
-                    "WriteSuspend", "WriteSave", "WriteRecover", "WriteResume", "WriteGiveUp",
-                    "WriteResumedThrough", "WriteCompletedThrough"
+                    "WriteSuspend", "WriteSave", "WriteRecover", "WriteResume", "WriteGiveUp", "WriteResumedThrough"
                 ]
             },
             [Requirement.Boundary] = new Dictionary<string, IReadOnlyList<string>>

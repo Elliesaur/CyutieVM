@@ -26,7 +26,7 @@ internal enum Requirement
     /// <summary>Returns with a fault and walks the nesting for a receiver that accepts it.</summary>
     Faults,
 
-    /// <summary>Suspends an activation and resumes it later with its state intact.</summary>
+    /// <summary>Stops an activation and enters its program again later with the same inputs.</summary>
     Suspension,
 
     /// <summary>Passes values to the host and back and keeps the host's semantics.</summary>

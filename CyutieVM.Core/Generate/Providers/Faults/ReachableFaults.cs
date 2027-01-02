@@ -37,8 +37,6 @@ internal static class ReachableFaults
 
     public const string ClearRoutine = "faultDischarges";
 
-    public const string EscapesRoutine = "faultEscapes";
-
     public const string RecordsRoutine = "faultLays";
 
     public const string StoredRoutine = "faultStored";
@@ -107,6 +105,12 @@ internal static class ReachableFaults
         return FaultChains.Over(above);
     }
 
+    public static ApiState StateOf(IEngineTarget target, string name)
+    {
+        return target.States.FirstOrDefault(state => string.Equals(state.Name, name, StringComparison.Ordinal))
+               ?? throw new EmissionException($"The Faults form declares no location named '{name}'.");
+    }
+
     public static IReadOnlyList<ApiMethod> Records(EngineBuild build)
     {
         return Activations.Records(build);
@@ -124,13 +128,13 @@ internal static class ReachableFaults
             target.DeclareRoutine(RaisesRoutine, null, [Word, MeaningType.Reference]),
             target.DeclareRoutine(AcceptsRoutine, Word, [Word, Word]),
             target.DeclareRoutine(ClearRoutine, null, [Word]),
-            target.DeclareRoutine(EscapesRoutine, null, [MeaningType.Reference, Word]),
             target.DeclareRoutine(RecordsRoutine, null, [Word, Word]),
             target.DeclareRoutine(StoredRoutine, Word, []),
             target.DeclareRoutine(InFlightRoutine, Word, []),
             target.DeclareRoutine(ContinuesRoutine, null, [Word]),
             target.DeclareRoutine(UnwindingRoutine, Word, []),
-            target.DeclareRoutine(LeftRoutine, null, [])
+            target.DeclareRoutine(LeftRoutine, null, []),
+            FaultInFlight.Declare(target)
         ];
     }
 
@@ -164,27 +168,25 @@ internal static class ReachableFaults
 
     internal static void WriteRaise(
         IReadOnlyList<ApiMethod> reachable,
-        int name,
+        MeaningValue carrier,
         MeaningValue fault,
         IEngineTarget target,
-        FormParameters parameters, long carrying, string form)
+        string form)
     {
-        ReachableFaults.ChainsOf(parameters).AssertName(name, "the fault raised");
         if (!fault.Type.IsReference)
             throw new EmissionException(
                 $"The Faults form '{form}' raises a fault the host sees as a reference but this one is not.");
 
-        target.Call(reachable[FaultRoutines.Raise], [target.Constant(Word, carrying), fault]);
+        target.Call(reachable[FaultRoutines.Raise], [carrier, fault]);
     }
 
     internal static MeaningValue WriteAccepts(
         IReadOnlyList<ApiMethod> reachable,
         MeaningValue carrier,
         IEngineTarget target,
-        long accepting)
+        MeaningValue accepting)
     {
-        return target.Call(
-                   reachable[FaultRoutines.Accepts], [carrier, target.Constant(Word, accepting)])
+        return target.Call(reachable[FaultRoutines.Accepts], [carrier, accepting])
                ?? throw new EmissionException(
                    "A willingness is an integer and the routine that decides it returned nothing.");
     }

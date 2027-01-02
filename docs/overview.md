@@ -9,6 +9,7 @@ This page describes how CyutieVM is put together and defines the words the other
 | [The generated engine](generated-engine.md) | How the default backend designs an engine and writes it as IL. |
 | [The bench engine](bench-engine.md) | How the second backend compiles to an instruction set and a written runtime. |
 | [Protecting Calc one layer at a time](walkthrough.md) | One six-instruction method protected a layer at a time. Shows the decompiled result of each build. |
+| [How fast and how safe each form is](forms.md) | The speed and the security of every form in one table. |
 | [Instruction sets and fusion](instruction-sets.md) | Which paths interpret an instruction set, how each set is encoded and how fusion works. |
 | [Protections](protections.md) | Module shaping, depth, password guarded code, anti-debug and integrity. |
 | [Limitations](limitations.md) | What is not supported and what behaves differently after protection. |

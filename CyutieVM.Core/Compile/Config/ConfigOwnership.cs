@@ -11,6 +11,7 @@ internal static class ConfigOwnership
         ["--metamorphic"] = "engine.metamorphic",
         ["--traceable-names"] = "engine.names",
         ["--art"] = "engine.names",
+        ["--mislead"] = "engine.names",
         ["--instrumentation"] = "engine.instrumentation",
         ["--fusion-positions"] = "engine.fusion-positions",
         ["--withhold"] = "engine.opcode-set.withheld",

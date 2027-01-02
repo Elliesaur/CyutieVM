@@ -45,6 +45,7 @@ internal static class ProbeSweep
             };
         }
 
+        using var run = engine;
         var declined = Declined(engine.Apis.Drive);
         if (probe.RefusalReason is { } refuses)
             return new ProbeReading
@@ -61,7 +62,7 @@ internal static class ProbeSweep
             };
 
         var result = engine.Enter(probe.Inputs);
-        (string? Read, int? Status, ulong? Result) carried = (null, null, null);
+        (string? Read, ulong? Result) carried = (null, null);
         if (probe.IsResumed) carried = Stored(probe, engine, ref result);
 
         return new ProbeReading
@@ -78,61 +79,37 @@ internal static class ProbeSweep
         };
     }
 
-    private static (string? Read, int? Status, ulong? Result) Stored(
+    private static (string? Read, ulong? Result) Stored(
         EngineProbe probe, EngineRunner engine, ref DriveResult result)
     {
-        (string? Read, int? Status, ulong? Result) carried = (null, null, null);
         for (var round = 0; round < probe.RepeatCount; round++)
         {
             if (round > 0) result = engine.Enter(probe.Inputs);
 
-            if (result.Word is not { } named)
-                return ($"round {round + 1} of {probe.RepeatCount} did not stop", null, null);
+            if (result.Word is not { } named) return ($"round {round + 1} of {probe.RepeatCount} did not stop", null);
 
-            if (engine.Resumes(named) is { } why)
-                return ($"round {round + 1} of {probe.RepeatCount}: {why}", null, null);
+            if (engine.Resumes(named) is { } why) return ($"round {round + 1} of {probe.RepeatCount}: {why}", null);
 
-            var (status, held, refused) = engine.Completed(named);
-            if (refused is { } said)
-                return ($"round {round + 1} of {probe.RepeatCount}: {said}", null, null);
-
-            carried = (
-                $"{probe.RepeatCount} rounds, status {status}, result {Read(held)}", status, Word(held));
+            var reports = engine.Reported().Count;
+            if (reports != round + 1)
+                return ($"round {round + 1} of {probe.RepeatCount} ends with {reports} reports", null);
         }
 
-        return carried;
+        var reported = engine.Reported().Result;
+
+        return ($"{probe.RepeatCount} rounds, result 0x{reported:X}", reported);
     }
 
-    private static string Stopped(
-        EngineProbe probe, DriveResult result, (string? Read, int? Status, ulong? Result) carried)
+    private static string Stopped(EngineProbe probe, DriveResult result, (string? Read, ulong? Result) carried)
     {
         if (result.Word is null)
             return $"a fault left the machine where a stop specifies a resumption: {result.Raised}";
 
-        if (carried is not { Status: { } status, Result: { } word })
-            return $"nothing was read back from the host: {carried.Read ?? "no round ran"}";
-
-        if (probe.Status is { } reported && status != reported)
-            return $"wrong: a completion reports {status} where a sound one reports {reported}";
+        if (carried.Result is not { } word) return $"wrong: {carried.Read ?? "no round ran"}";
 
         return word == probe.ExpectedValue
-            ? $"sound: a completion returns 0x{probe.ExpectedValue:X} over {probe.RepeatCount} rounds"
-            : $"wrong: a completion returns 0x{word:X} where the program expects 0x{probe.ExpectedValue:X}";
-    }
-
-    private static ulong? Word(object? held)
-    {
-        return held switch
-        {
-            ulong word => word,
-            long word => unchecked((ulong)word),
-            _ => null
-        };
-    }
-
-    private static string Read(object? held)
-    {
-        return Word(held) is { } word ? $"0x{word:X}" : held?.GetType().Name ?? "nothing";
+            ? $"sound: a resumed program reports 0x{probe.ExpectedValue:X} over {probe.RepeatCount} rounds"
+            : $"wrong: a resumed program reports 0x{word:X} where 0x{probe.ExpectedValue:X} is expected";
     }
 
     private static string Verdict(EngineProbe probe, DriveResult result)

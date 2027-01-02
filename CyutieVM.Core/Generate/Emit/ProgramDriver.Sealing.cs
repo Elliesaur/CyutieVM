@@ -19,16 +19,20 @@ internal sealed partial class ProgramDriver
 
     private void WriteLocking()
     {
-        var parts = StagedKeyBytes.Of(_locked, [.. _programs.Values], _executes);
+        var parts = StagedKeyBytes.Of(_locked, [.. _programs.Values], _executes, _texts);
         if (parts.Count == 0) return;
 
-        var next = Constants() - 1 - _literals.Count;
-        List<long> held = [];
+        var next = Constants() - 1 - TextLocations;
+        List<(LifetimeClass Class, long Position)> held = [];
         foreach (var part in parts)
-        foreach (var number in part.Numbers)
         {
-            _lockedAt[(part.Program, number)] = next;
-            held.Add(next--);
+            foreach (var number in part.Numbers)
+            {
+                _lockedAt[(part.Program, number)] = next;
+                held.Add((LifetimeClass.Constant, next--));
+            }
+
+            held.AddRange(part.Cells.Select(cell => (LifetimeClass.Dynamic, cell.Position)));
         }
 
         var target = _build.Target;
@@ -46,10 +50,12 @@ internal sealed partial class ProgramDriver
         for (var number = 0; number < held.Count; number++)
             WriteStore(
                 puts,
-                LifetimeClass.Constant,
-                held[number],
+                held[number].Class,
+                held[number].Position,
                 target.Call(reads, [NextNumber((long)number * Stagings.WordBytes)])
                 ?? throw new EmissionException("Reading a staged number returns the number and it returned none."));
+
+        foreach (var text in _texts.LockedTexts) _texts.WriteOpening(target, text, TextAt(text));
 
         target.Mark(unready);
         target.Return(null);

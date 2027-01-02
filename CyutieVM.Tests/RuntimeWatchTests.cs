@@ -24,9 +24,18 @@ public sealed class RuntimeWatchTests
     [Fact]
     public void NamedAssembliesAreExpected()
     {
-        var names = AppDomain.CurrentDomain.GetAssemblies().Select(loaded => Named(loaded.GetName().Name!)).ToArray();
+        long[] names;
+        ulong found;
 
-        Assert.Equal(RuntimeWatch.Mix(Hash, 0), RuntimeWatch.Loaded(Hash, names));
+        // Tests that run at the same time may load an assembly between the list and the check.
+        do
+        {
+            names = [.. AppDomain.CurrentDomain.GetAssemblies().Select(loaded => Named(loaded.GetName().Name!))];
+            found = RuntimeWatch.Loaded(Hash, names);
+        }
+        while (AppDomain.CurrentDomain.GetAssemblies().Length != names.Length);
+
+        Assert.Equal(RuntimeWatch.Mix(Hash, 0), found);
     }
 
     [Fact]

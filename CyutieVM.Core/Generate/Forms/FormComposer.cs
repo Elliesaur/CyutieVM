@@ -39,7 +39,8 @@ internal sealed class FormComposer
         _catalog = catalog;
     }
 
-    public FormDescription Draw(RequirementSet set, ulong seed, EngineEnvelope? envelope = null)
+    public FormDescription Draw(
+        RequirementSet set, ulong seed, EngineEnvelope? envelope = null, ReadOnlyMemory<byte> watermark = default)
     {
         _catalog.AssertServes(set);
 
@@ -64,6 +65,9 @@ internal sealed class FormComposer
                         $"This draw {unmet}. This is a defect in how the forms are registered.");
 
             description = description.With(chosen);
+
+            // The watermark changes the words a mask is made from. A mask is drawn for the ones it gets.
+            if (requirement is Requirement.Seed && !watermark.IsEmpty) description = description.Watermarked(watermark);
         }
 
         if (envelope?.MixesProgramForms == true && set.Needs(Requirement.Program))
@@ -390,11 +394,14 @@ internal sealed class FormComposer
 
     private static IReadOnlyList<IFormProvider> Fitting(IReadOnlyList<IFormProvider> forms, RequirementSet set)
     {
+        if (forms is [IFitsSet only] && only.GetMisfitReason(set) is { } reason)
+            throw new FormCompositionException($"The form '{forms[0].Form}' does not fit this program. {reason}.");
+
         if (forms.Count < FewestToChooseBetween) return forms;
 
         List<IFormProvider> fitting = [];
         foreach (var provider in forms)
-            if (provider is not IFitsSet one || one.Fits(set))
+            if (provider is not IFitsSet one || one.GetMisfitReason(set) is null)
                 fitting.Add(provider);
 
         return fitting.Count > 0 ? fitting : forms;

@@ -65,10 +65,12 @@ internal sealed class DispatchPlan
         }
     }
 
-    /// <summary>Returns a type's dispatch slots as introducing virtual, implementation and index.</summary>
+    /// <summary>
+    ///     Returns a class's dispatch slots as introducing virtual, implementation and index. No other type has any.
+    /// </summary>
     public IReadOnlyList<(MethodDefinition Root, MethodDefinition Impl, int Index)> SlotsOf(TypeDefinition type)
     {
-        if (type.IsInterface) return [];
+        if (type.IsInterface || type.IsValueType) return [];
 
         List<(MethodDefinition, MethodDefinition, int)> slots = [];
         var classSlots = ClassSlots(type);
@@ -98,6 +100,8 @@ internal sealed class DispatchPlan
     /// </summary>
     public int? HeaderOf(TypeDefinition type)
     {
+        if (type.IsValueType) return null;
+
         var own = SlotsOf(type);
         var needs = own.Count == 0 ? 0 : own.Max(slot => slot.Index) + 1;
         var root = RootOf(type);

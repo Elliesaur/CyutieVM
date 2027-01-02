@@ -67,6 +67,8 @@ protected assembly and compare its output with the original's.
 | `--protections NAME,...` | all | Run only these protections. `--list-protections` names them. See [Protections](protections.md). |
 | `--without NAME,...` | none | Leave out these protections and run the others. `loops`, `paths`, `traps`, `branch` and `integrity` can each be left out alone. |
 | `--rounds N` | 1 | Run the repeatable protections N times. |
+| `--mislead` | off | Use convincing names that are all wrong. See [names](protections.md#names). |
+| `--art` | off | Let the names form a picture. Bench engine only. See [names](protections.md#names). |
 | `--depth D` | 0 | Run the engine inside D more engines. This is expensive. See [depth](protections.md#depth). |
 | `--deepen T.M=L,...` | | Put named methods at a deeper level. |
 | `--variant N` | 0 | Split the program across N variants. The generated engine decodes each with its own values. The bench engine runs each through its own dispatch loop. |
@@ -75,7 +77,7 @@ protected assembly and compare its output with the original's.
 | `--aot` | off | The output is published with Native AOT. See [Native AOT](protections.md#native-aot). |
 | `--anti-debug light\|normal\|heavy` | off | Look for debuggers, profilers and hooks. Compute wrong values where one is found. Needs the `integrity` protection. See [Anti-debug](protections.md#anti-debug). |
 | `--parser-tricks NAME,...\|all` | off | Write metadata that .NET runs and analysis tools fail to read. See [parser tricks](protections.md#parser-tricks). |
-| `--secret TEXT --secret-guard M --secret-unlock M` | | Encrypt methods under a password. See [password guarded code](protections.md#password-guarded-code). |
+| `--secret TEXT --secret-guard M --secret-unlock M` | | Encrypt methods under a password. Give `--secret-guard` once for each method. See [password guarded code](protections.md#password-guarded-code). |
 | `--no-harden` | hardening on | Extract the cheapest forms instead of hardened ones. |
 | `--compile-threads N` | half the cores | Worker threads for compiling methods. |
 | `--config PATH` | | Read options from a TOML file. |
@@ -237,7 +239,7 @@ The [traps](protections.md#traps) of anti-debug are a protection. `without = ["t
 | `permitted-forms` | all | A table of the forms a build may use for each requirement. See below. | |
 | `levels` | none | A table of forms fixed for an engine. See below. | |
 | `description` | none | The path of a file that describes one whole engine. It is read relative to the config file. | |
-| `names` | `chosen` | How injected members are named. `chosen` picks random names. `traceable`, `art` and `misleading` are for development and the report says not to ship them. | |
+| `names` | `chosen` | `chosen`, `misleading`, `traceable` or `art`. See [names](protections.md#names). Do not ship a `traceable` build. | `--mislead`, `--art`, `--traceable-names` |
 | `variant` | 0 | Split the program across this many variants. | `--variant` |
 | `metamorphic` | `false` | Records are written back under a new key each time they run. | `--metamorphic` |
 | `instrumentation` | `ignored` | `ignored`, `loud` or `silent`. | `--instrumentation` |
@@ -372,12 +374,12 @@ program in [Protecting Calc one layer at a time](walkthrough.md) with `--nonce 0
 
 ```
   selection       : whole module
-  engine          : generated, 176 types
-  forms           : Seed: recovered-from-material
+  engine          : generated, 99 types
+  forms           : Seed: split-recovery
                   : ...
-  host calls      : 14 through 4 entry points, 7 throw where they are reached
-  tamper binding  : 162 readings of the assembly, 0 give wrong results silently
-  plain values    : formed in 42 places
+  host calls      : 15 through 1 entry point, 7 throw where they are reached
+  tamper binding  : 86 readings of the assembly, 0 give wrong results silently
+  plain values    : formed in 38 places
   keys            : mark 'anonymous', nonce 00112233445566778899aabbccddeeff
   hardening       : on
   protections     : loops, paths, branch, erasure, dissolution, shaping, naming, diversification, shuffling, integrity

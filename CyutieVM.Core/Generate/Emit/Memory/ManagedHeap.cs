@@ -540,7 +540,7 @@ internal sealed class ManagedHeap
         Stepped(il, position, tested);
         il.Add(walked);
 
-        reach.WriteField(body, running, begins, running.LinkAt, block);
+        reach.WriteCaller(body, running, begins, block);
         il.Add(CilOpCodes.Ldc_I8, running.Origin);
         il.Add(CilOpCodes.Add);
         il.Add(CilOpCodes.Stloc, begins);
@@ -561,7 +561,7 @@ internal sealed class ManagedHeap
         MethodDefinition? marks)
     {
         var word = Word(body);
-        reach.Read(body, lifetime, position, block);
+        reach.ReadRoot(body, lifetime, position, block);
         body.Instructions.Add(CilOpCodes.Stloc, word);
         Marked(body.Instructions, word, marks);
         body.Instructions.Add(CilOpCodes.Ldsfld, Holder);

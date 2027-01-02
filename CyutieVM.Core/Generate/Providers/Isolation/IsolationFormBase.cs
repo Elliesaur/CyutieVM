@@ -29,6 +29,8 @@ internal abstract class IsolationFormBase : IIsolationForm
 
     protected abstract BlockClaim Claim { get; }
 
+    protected virtual BlockWords Words => BlockWords.Plain;
+
     /// <summary>Gets the name under which this form's claim is recorded in a description.</summary>
     protected abstract string Recorded { get; }
 
@@ -56,6 +58,6 @@ internal abstract class IsolationFormBase : IIsolationForm
                 $"The Isolation form '{Form}' claims a block as '{Recorded}' but these parameters record "
                 + $"'{recorded}'.");
 
-        return new IsolationShape(Claim, unchecked((ulong)parameters.Number(Ordered)));
+        return new IsolationShape(Claim, Words, unchecked((ulong)parameters.Number(Ordered)));
     }
 }

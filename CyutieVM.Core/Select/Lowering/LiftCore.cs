@@ -451,10 +451,11 @@ internal sealed partial class LiftCore
     }
 
     /// <summary>Lowers <c>isinst</c> against a framework type that a type of the module also satisfies.</summary>
-    internal EClassId EmitMixedIsInst(int typeIndex, IReadOnlyList<int> ownKeys, EClassId reference)
+    internal EClassId EmitMixedIsInst(
+        int typeIndex, IReadOnlyList<int> ownKeys, EClassId reference, bool keyed = false)
     {
         return EmitHostOrEngineIsInst(typeIndex, reference,
-            nullRef => ownKeys.Count == 0 ? nullRef : EmitIsInst(ownKeys, reference));
+            nullRef => ownKeys.Count == 0 ? nullRef : EmitIsInst(ownKeys, reference, keyed));
     }
 
     /// <summary>
@@ -501,9 +502,12 @@ internal sealed partial class LiftCore
         return EmitConst(Value.I64(0));
     }
 
-    internal EClassId EmitMixedCast(int typeIndex, IReadOnlyList<int> ownKeys, EClassId reference)
+    internal EClassId EmitMixedCast(
+        int typeIndex, IReadOnlyList<int> ownKeys, EClassId reference, bool keyed = false)
     {
-        return DisableChecks ? reference : EmitCastTo(EmitMixedIsInst(typeIndex, ownKeys, reference), reference);
+        return DisableChecks
+            ? reference
+            : EmitCastTo(EmitMixedIsInst(typeIndex, ownKeys, reference, keyed), reference);
     }
 
     internal EClassId EmitArrayCast(int typeIndex, bool arraysPass, EClassId reference)
@@ -522,6 +526,33 @@ internal sealed partial class LiftCore
             aux: (int)SynthesizedFault.InvalidCast));
 
         return reference;
+    }
+
+    private EClassId EmitPasses(TypeQuestion question, EClassId stored)
+    {
+        var product = Graph.Add(new ENode(ENodeOp.Mul, [stored, EmitConst(Value.I64(question.Factor))]));
+        var moved = Graph.Add(new ENode(ENodeOp.Add, [product, EmitConst(Value.I64(question.Addend))]));
+
+        return EmitUnsignedLessValue(moved, EmitConst(Value.I64(question.Limit)));
+    }
+
+    // A header contains only the value's own type key and a test against an interface or base class takes one compare
+    // per type below it.
+    private EClassId EmitDiffers(IReadOnlyList<int> acceptedTypeIds, EClassId stored)
+    {
+        EClassId? unmatched = null;
+        foreach (var accepted in acceptedTypeIds)
+        {
+            var keyConst = EmitConst(Value.I64(Geometry.TagFor(accepted)));
+            var difference = Graph.Add(new ENode(ENodeOp.Sub, [stored, keyConst]));
+            var differs = EmitIsNonZero(difference);
+
+            unmatched = unmatched is { } sofar
+                ? Graph.Add(new ENode(ENodeOp.And, [sofar, differs]))
+                : differs;
+        }
+
+        return unmatched!.Value;
     }
 
     internal EClassId EmitTypeInitializerOnce(TypeInitializerOp op, EClassId guard)
@@ -543,14 +574,14 @@ internal sealed partial class LiftCore
         return CastGuard(reference, targetTypeId, Geometry.TagOffset);
     }
 
-    internal EClassId EmitCast(IReadOnlyList<int> acceptedTypeIds, EClassId reference)
+    internal EClassId EmitCast(IReadOnlyList<int> acceptedTypeIds, EClassId reference, bool keyed = false)
     {
         if (acceptedTypeIds is [var only]) return EmitCast(only, reference);
         if (DisableChecks) return reference;
 
         // A header contains only the object's own type key and a cast to a base or interface tests every type below it.
         // Null passes.
-        var matched = EmitIsNonZero(EmitIsInst(acceptedTypeIds, reference));
+        var matched = EmitIsNonZero(EmitIsInst(acceptedTypeIds, reference, keyed));
         var rejected = Graph.Add(new ENode(ENodeOp.And,
             [EmitIsNonZero(reference), Graph.Add(new ENode(ENodeOp.Sub, [EmitConst(Value.I64(1)), matched]))]));
 
@@ -560,7 +591,11 @@ internal sealed partial class LiftCore
         return reference;
     }
 
-    internal EClassId EmitIsInst(IReadOnlyList<int> acceptedTypeIds, EClassId reference)
+    /// <summary>
+    ///     Lowers <c>isinst</c> against types of the module. A keyed test is one that only an object storing its type's
+    ///     value, an array or a host object reaches.
+    /// </summary>
+    internal EClassId EmitIsInst(IReadOnlyList<int> acceptedTypeIds, EClassId reference, bool keyed = false)
     {
         // A host object reads as zero and the header is read from an instance or from null.
         var held = ReferenceKinds.Of(reference) is ReferenceKind.Pointer ? null : (EClassId?)EmitIsHostObject(reference);
@@ -572,21 +607,9 @@ internal sealed partial class LiftCore
         var loadedKey = Graph.Add(new ENode(ENodeOp.Load, [instance, Effect], aux: Geometry.TagOffset));
         Effect = loadedKey;
 
-        // A header contains only the value's own type key and a test against an interface or base class takes one
-        // compare per type below it.
-        EClassId? unmatched = null;
-        foreach (var accepted in acceptedTypeIds)
-        {
-            var keyConst = EmitConst(Value.I64(Geometry.TagFor(accepted)));
-            var difference = Graph.Add(new ENode(ENodeOp.Sub, [loadedKey, keyConst]));
-            var differs = EmitIsNonZero(difference);
-
-            unmatched = unmatched is { } sofar
-                ? Graph.Add(new ENode(ENodeOp.And, [sofar, differs]))
-                : differs;
-        }
-
-        var returned = Graph.Add(new ENode(ENodeOp.Select, [unmatched!.Value, nullRef, reference]));
+        var returned = keyed && Geometry.QuestionFor(acceptedTypeIds) is { } question
+            ? Graph.Add(new ENode(ENodeOp.Select, [EmitPasses(question, loadedKey), reference, nullRef]))
+            : Graph.Add(new ENode(ENodeOp.Select, [EmitDiffers(acceptedTypeIds, loadedKey), nullRef, reference]));
 
         return held is { } holds
             ? Graph.Add(new ENode(ENodeOp.Select, [holds, nullRef, returned]))

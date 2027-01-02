@@ -245,7 +245,7 @@ internal static class EntryTrampolineRewrite
         {
             return _runs.TryGetValue(Key(array), out var run)
                 ? run
-                : throw new InvalidOperationException($"No routine copies a '{array.FullName}' the host passes in.");
+                : throw new NotSupportedException($"No routine copies a '{array.FullName}' the host passes in.");
         }
 
         internal bool CopiesOut(TypeSignature run)
@@ -257,7 +257,7 @@ internal static class EntryTrampolineRewrite
         {
             return _pairs.TryGetValue(Key(array), out var pair)
                 ? pair.Outward
-                : throw new InvalidOperationException($"No routine copies a '{array.FullName}' out to the host.");
+                : throw new NotSupportedException($"No routine copies a '{array.FullName}' out to the host.");
         }
 
         private static string Key(TypeSignature array)

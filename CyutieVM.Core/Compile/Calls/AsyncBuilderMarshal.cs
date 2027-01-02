@@ -32,6 +32,12 @@ internal static class AsyncBuilderMarshal
                && name.Contains(BuilderSuffix, StringComparison.Ordinal);
     }
 
+    /// <summary>Determines whether a state machine tells its builder by a call that it is done.</summary>
+    public static bool Finishes(IMethodDescriptor callee)
+    {
+        return callee.Name?.Value is "SetResult" or "SetException" or "Complete" && IsBuilder(callee.DeclaringType);
+    }
+
     /// <summary>Determines whether a call passes a state machine that the host has to hold.</summary>
     public static bool NeedsHolder(IMethodDescriptor? callee)
     {

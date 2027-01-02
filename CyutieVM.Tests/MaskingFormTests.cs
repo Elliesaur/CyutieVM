@@ -55,6 +55,28 @@ public sealed class MaskingFormTests
     }
 
     [Fact]
+    public void HalvesHideHowTwoValuesDiffer()
+    {
+        ulong[] keys = [0x9E3779B97F4A7C15, 0xD6E8FEB86659FD93];
+        for (var at = 0UL; at < Seeds; at++)
+        {
+            var chain = MaskChain.ChooseMixes(new WordStream(at, 1));
+            HashSet<ulong> flipped = [];
+            HashSet<ulong> apart = [];
+            for (var value = 0UL; value < 64; value += 2)
+            {
+                var first = chain.Apply(value, keys);
+                var second = chain.Apply(value + 1, keys);
+                flipped.Add(first ^ second);
+                apart.Add(unchecked(second - first));
+            }
+
+            Assert.Equal(32, flipped.Count);
+            Assert.Equal(32, apart.Count);
+        }
+    }
+
+    [Fact]
     public void EveryChainTakesAKeyAndMovesBitsAndComputes()
     {
         HashSet<string> shapes = [];

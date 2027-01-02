@@ -7,13 +7,13 @@ using CyutieVM.Core.Generate.Meaning;
 
 namespace CyutieVM.Core.Generate.Emit;
 
-/// <summary>Names the entry through which the two faces of a stopped activation leave the engine.</summary>
+/// <summary>Names the entry that gives the host the object a stopped activation is resumed through.</summary>
 internal static class FakeFrame
 {
     public const string Named = "activation-stood-in";
 
     public static ApiMethod Shaped { get; } =
-        new(Named, true, WordMasks.Word, [MeaningType.Reference, MeaningType.Reference]);
+        new(Named, true, WordMasks.Word, [MeaningType.Reference]);
 
     public static ApiMethod Declare(IEngineTarget target)
     {
@@ -29,15 +29,12 @@ internal static class FakeFrame
         var side = new MethodDefinition(
             target.NextName(),
             EngineAccess.Member,
-            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object, corlib.Object]));
+            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object]));
 
         target.Holder.Methods.Add(side);
 
         var body = new CilMethodBody();
         side.CilMethodBody = body;
-        body.Instructions.Add(CilOpCodes.Ldarg_1);
-        body.Instructions.Add(CilOpCodes.Call, handles.Interns);
-        body.Instructions.Add(CilOpCodes.Pop);
         body.Instructions.Add(CilOpCodes.Ldarg_0);
         body.Instructions.Add(CilOpCodes.Call, handles.Interns);
         body.Instructions.Add(CilOpCodes.Ret);

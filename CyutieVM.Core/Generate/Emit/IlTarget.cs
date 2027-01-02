@@ -1,7 +1,7 @@
-using AsmResolver.DotNet;
 using AsmResolver.DotNet.Code.Cil;
 using AsmResolver.DotNet.Collections;
 using AsmResolver.DotNet.Signatures;
+using AsmResolver.DotNet;
 using AsmResolver.PE.DotNet.Cil;
 using AsmResolver.PE.DotNet.Metadata.Tables;
 using CyutieVM.Core.Compile.Injection;
@@ -9,6 +9,7 @@ using CyutieVM.Core.Front.Metadata.Extensions;
 using CyutieVM.Core.Generate.Emit.Host;
 using CyutieVM.Core.Generate.Emit.Keys;
 using CyutieVM.Core.Generate.Emit.Masked;
+using CyutieVM.Core.Generate.Emit.Memory;
 using CyutieVM.Core.Generate.Forms;
 using CyutieVM.Core.Generate.Meaning;
 using CyutieVM.Core.Generate.Requirements;
@@ -305,7 +306,12 @@ internal sealed partial class IlTarget : IEngineTarget
 
     public ApiState DeclareExtent(string name, MeaningType type, int locations)
     {
-        return Hold(new ApiState(RefusedTwice(name), type, locations), false);
+        if (!Scatters(type)) return Hold(new ApiState(RefusedTwice(name), type, locations), false);
+
+        var state = Hold(new ApiState(RefusedTwice(name), type, CellScatter.RoundToGroups(locations)), false);
+        _scattered.Add(state);
+
+        return state;
     }
 
     public ApiState DeclareExchanged(string name, int locations)
@@ -342,6 +348,9 @@ internal sealed partial class IlTarget : IEngineTarget
 
         if (!_reaches.TryAdd(run, reach))
             throw new EmissionException($"{run} is bounded already.");
+
+        // A block copies this run up to what was reached and a swapped number may lie behind that.
+        _scattered.Remove(run);
     }
 
     public ApiMethod DeclareRoutine(string name, MeaningType? result, IReadOnlyList<MeaningType> parameters)

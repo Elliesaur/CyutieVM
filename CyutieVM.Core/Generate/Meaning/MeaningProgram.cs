@@ -261,6 +261,18 @@ internal sealed class MeaningProgram
         return numbers;
     }
 
+    /// <summary>Returns the reference of each text the operations use once and in order of first use.</summary>
+    public IReadOnlyList<long> Texts()
+    {
+        return
+        [
+            .. Operations.SelectMany(operation => operation.Operands)
+                .Where(operand => operand.Pooled)
+                .Select(operand => operand.Bits)
+                .Distinct()
+        ];
+    }
+
     public static bool IsNumber(MeaningValue value)
     {
         return value is { Lifetime: LifetimeClass.Constant, Program: null, Addressed: null, Pooled: false }

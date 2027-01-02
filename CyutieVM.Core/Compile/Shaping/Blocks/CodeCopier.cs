@@ -98,7 +98,7 @@ internal sealed class CodeCopier
     public void Choose(CilInstruction[][] written, PathPick pick)
     {
         var code = _body.Instructions;
-        var entries = written.Take(pick.Copies).Select(copy => copy[0]).ToArray();
+        var entries = written.Select(copy => copy[0]).ToArray();
         var picked = new CilLocalVariable(pick.Type);
         _body.LocalVariables.Add(picked);
         CilInstruction[] choice =

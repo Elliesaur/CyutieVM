@@ -97,6 +97,7 @@ internal static class EmittedArithmetic
 
         var left = WordOf(words, operation.Operands[0]);
         if (operation.Effect is MeaningEffect.Complement) return ~left;
+        if (operation is { Effect: MeaningEffect.Convert, Result.Type.Bits: 64 }) return left;
 
         if (operation.Operands.Count != 2)
             throw new EmissionException(
@@ -112,6 +113,8 @@ internal static class EmittedArithmetic
             MeaningEffect.And => left & right,
             MeaningEffect.Or => left | right,
             MeaningEffect.Xor => left ^ right,
+            MeaningEffect.Divide when !operation.ReadsSigned => left / right,
+            MeaningEffect.Compare when !operation.ReadsSigned => Relates(operation.Relation, left, right) ? 1UL : 0UL,
 
             MeaningEffect.ShiftLeft => left << (int)(right & 63),
             MeaningEffect.ShiftRight => operation.ReadsSigned
@@ -119,6 +122,20 @@ internal static class EmittedArithmetic
                 : left >> (int)(right & 63),
             _ => throw new EmissionException(
                 $"Operation {at} computes with {operation.Effect} that no value computation names.")
+        };
+    }
+
+    private static bool Relates(MeaningRelation? relation, ulong left, ulong right)
+    {
+        return relation switch
+        {
+            MeaningRelation.Equal => left == right,
+            MeaningRelation.NotEqual => left != right,
+            MeaningRelation.Less => left < right,
+            MeaningRelation.LessOrEqual => left <= right,
+            MeaningRelation.Greater => left > right,
+            MeaningRelation.GreaterOrEqual => left >= right,
+            _ => throw new EmissionException("A comparison has no relation.")
         };
     }
 

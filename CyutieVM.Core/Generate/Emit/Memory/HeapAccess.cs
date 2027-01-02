@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AsmResolver.DotNet;
 using AsmResolver.DotNet.Code.Cil;
 using AsmResolver.PE.DotNet.Cil;
@@ -18,6 +19,7 @@ internal sealed class HeapAccess
     private readonly ModuleDefinition _module;
     private readonly MethodDefinition _reads;
     private readonly MethodDefinition _puts;
+    private readonly MethodDefinition? _opens;
     private readonly FormDescription _host;
 
     public HeapAccess(IlTarget target, EngineBuild build, MethodDefinition reads, MethodDefinition puts)
@@ -28,6 +30,7 @@ internal sealed class HeapAccess
         _reads = reads;
         _puts = puts;
         _host = build.Description;
+        if (RecordsSuspensions(out var form) && form.OpensOf(target) is { } opens) _opens = target.Expose(opens);
     }
 
     public IReadOnlyList<RootRun> Segments(HeapRange heap, IsolatedSpace? space)
@@ -88,8 +91,8 @@ internal sealed class HeapAccess
                 segments, LifetimeClass.Dynamic, grant.From, grant.To, owned, null,
                 new AllocatedSpan
                 {
-                    Above = StateInDynamicRecordProvider.AllocatedAbove,
-                    Below = StateInDynamicRecordProvider.AllocatedBelow
+                    Above = DynamicRecordProvider.AllocatedAbove,
+                    Below = DynamicRecordProvider.AllocatedBelow
                 });
 
         return segments;
@@ -125,9 +128,7 @@ internal sealed class HeapAccess
 
     private (long From, long To)? Granted()
     {
-        if (!_host.Set.Needs(Requirement.Suspension)
-            || !_host.Chose(Requirement.Suspension, StateInDynamicRecordProvider.Name))
-            return null;
+        if (!RecordsSuspensions(out _)) return null;
 
         var chosen = _host.Of(Requirement.ExtentAndLifetime);
         if (FormCatalog.ProviderOf(chosen) is not IExtentAndLifetimeForm extent) return null;
@@ -135,6 +136,15 @@ internal sealed class HeapAccess
         var dynamic = Bound(LifetimeClass.Dynamic);
 
         return (Math.Max(0, dynamic - extent.Granted(chosen.Parameters)), dynamic);
+    }
+
+    private bool RecordsSuspensions([NotNullWhen(true)] out DynamicRecordProvider? form)
+    {
+        form = _host.Set.Needs(Requirement.Suspension)
+            ? FormCatalog.ProviderOf(_host.Of(Requirement.Suspension)) as DynamicRecordProvider
+            : null;
+
+        return form is not null;
     }
 
     private long ActivationRead()
@@ -223,6 +233,25 @@ internal sealed class HeapAccess
         Read(body, running.Lifetime, at, block);
     }
 
+    /// <summary>Writes a read of the record that entered the one a local holds.</summary>
+    public void WriteCaller(
+        CilMethodBody body, RunningRecord running, CilLocalVariable begins, CilLocalVariable? block)
+    {
+        if (running.CallerIn is not { } named)
+        {
+            WriteField(body, running, begins, running.LinkAt, block);
+
+            return;
+        }
+
+        var routine = _target.Routines.FirstOrDefault(one => string.Equals(one.Name, named, StringComparison.Ordinal))
+                      ?? throw new EmissionException($"This target declares no routine '{named}'.");
+        body.Instructions.Add(CilOpCodes.Ldloc, begins);
+        if (block is not null) body.Instructions.Add(CilOpCodes.Ldloc, block);
+
+        body.Instructions.Add(CilOpCodes.Call, _target.Expose(routine));
+    }
+
     public void Read(CilMethodBody body, LifetimeClass lifetime, CilLocalVariable position, CilLocalVariable? block)
     {
         var il = body.Instructions;
@@ -230,6 +259,24 @@ internal sealed class HeapAccess
         il.Add(CilOpCodes.Ldloc, position);
         if (block is not null) il.Add(CilOpCodes.Ldloc, block);
         il.Add(CilOpCodes.Call, _reads);
+    }
+
+    /// <summary>Reads a position that may hold a reference. A word its form sealed is opened.</summary>
+    public void ReadRoot(
+        CilMethodBody body, LifetimeClass lifetime, CilLocalVariable position, CilLocalVariable? block)
+    {
+        if (_opens is not { } opens || lifetime is not LifetimeClass.Dynamic)
+        {
+            Read(body, lifetime, position, block);
+
+            return;
+        }
+
+        var il = body.Instructions;
+        il.Add(CilOpCodes.Ldloc, position);
+        Read(body, lifetime, position, block);
+        for (var extra = 2; extra < opens.Signature!.ParameterTypes.Count; extra++) il.Add(CilOpCodes.Ldnull);
+        il.Add(CilOpCodes.Call, opens);
     }
 
     public void PutNothing(CilMethodBody body, CilLocalVariable position, CilLocalVariable? block)

@@ -24,7 +24,6 @@ internal sealed partial class CarrierAndClauseTableProvider
         var field = target.DeclareRoutine(FieldRoutine, Word, [Word, Word]);
         var lands = target.DeclareRoutine(LandsRoutine, Word, [Word]);
 
-        var inFlight = FaultInFlight.Declare(target);
         var family = ReachableFaults.Declared(target);
 
         WriteField(target, field, parameters);
@@ -33,10 +32,9 @@ internal sealed partial class CarrierAndClauseTableProvider
         WriteRaising(target, family[FaultRoutines.Raise], carrier, held, unwinding);
         WriteAcceptance(target, family[FaultRoutines.Accepts]);
         WriteClearRoutine(target, family[FaultRoutines.Clear], records, unwinding);
-        WriteEscaping(target, family[FaultRoutines.Escape], family[FaultRoutines.Raise]);
         WriteRecord(target, family[FaultRoutines.Record], field, table, parameters);
         WriteStored(target, family[FaultRoutines.Carrier], carrier);
-        WriteInFlight(target, family[FaultRoutines.InFlight], inFlight, carrier, held);
+        WriteInFlight(target, family[FaultRoutines.InFlight], family[FaultRoutines.Object], carrier, held);
         WriteContinues(
             target, family[FaultRoutines.Continue], lands, records, held, carrier, unwinding,
             parameters.Number(ReachableFaults.Handover) != 0);
@@ -185,14 +183,6 @@ internal sealed partial class CarrierAndClauseTableProvider
         target.End();
     }
 
-    private static void WriteEscaping(IEngineTarget target, ApiMethod escapes, ApiMethod raises)
-    {
-        var (fault, name) = target.Begin(escapes);
-        target.Call(raises, [name, fault]);
-        target.Return(null);
-        target.End();
-    }
-
     private static void WriteRecord(
         IEngineTarget target,
         ApiMethod initializes,
@@ -218,7 +208,7 @@ internal sealed partial class CarrierAndClauseTableProvider
     {
         target.Begin(holding);
         target.Return(
-            target.Call(inFlight, [target.Read(held), target.Read(carrier)])
+            target.Call(inFlight, [target.Read(held), target.Read(carrier), target.Constant(Word, 0)])
             ?? throw new EmissionException(
                 "The object of a fault in flight is named by an integer and this host call returned none."));
 

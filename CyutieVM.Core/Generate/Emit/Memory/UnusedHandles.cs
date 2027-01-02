@@ -226,7 +226,7 @@ internal sealed class UnusedHandles
             var tested = il.Add(CilOpCodes.Ldloc, position);
             il.Add(CilOpCodes.Ldc_I8, run.To);
             il.Add(CilOpCodes.Bge_Un, done);
-            reach.Read(body, lifetime, position, null);
+            reach.ReadRoot(body, lifetime, position, null);
             il.Add(CilOpCodes.Call, Marks);
             il.Add(CilOpCodes.Ldloc, position);
             il.Add(CilOpCodes.Ldc_I8, 1L);

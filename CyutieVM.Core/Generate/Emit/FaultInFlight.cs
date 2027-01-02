@@ -15,7 +15,7 @@ internal static class FaultInFlight
     public const string Named = "fault-in-flight";
 
     public static ApiMethod Shaped { get; } =
-        new(Named, true, WordMasks.Word, [MeaningType.Reference, WordMasks.Word]);
+        new(Named, true, WordMasks.Word, [MeaningType.Reference, WordMasks.Word, WordMasks.Word]);
 
     public static ApiMethod Declare(IEngineTarget target)
     {
@@ -32,7 +32,7 @@ internal static class FaultInFlight
         var side = new MethodDefinition(
             target.NextName(),
             EngineAccess.Member,
-            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object, corlib.Int64]));
+            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object, corlib.Int64, corlib.Int64]));
 
         target.Holder.Methods.Add(side);
 
@@ -50,6 +50,8 @@ internal static class FaultInFlight
             var past = new CilInstructionLabel();
             il.Add(CilOpCodes.Ldarg_1);
             il.Add(CilOpCodes.Ldc_I8, carrier);
+            il.Add(CilOpCodes.Ldarg_2);
+            il.Add(CilOpCodes.Xor);
             il.Add(CilOpCodes.Bne_Un, past);
             il.Add(CilOpCodes.Newobj, HostFaults.ConstructorOf(module, thrown));
             il.Add(CilOpCodes.Call, handles.Interns);

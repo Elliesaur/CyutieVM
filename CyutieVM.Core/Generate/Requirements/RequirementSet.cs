@@ -59,6 +59,7 @@ internal sealed class RequirementSet
 
     public ProgramNeeds Needed { get; }
 
+    /// <summary>Gets how many more engines run inside or around this one. An inner engine counts as one.</summary>
     public int LevelsRequested { get; }
 
     public int TypesNamed { get; }
@@ -86,7 +87,7 @@ internal sealed class RequirementSet
 
         return new RequirementSet(
             members, facts.DeepestActivation, facts.HostCalls + 1, faults, facts.Crossed, facts.Needed,
-            options.DeepestLevel, 0, 0);
+            LevelsBeside(options), 0, 0);
     }
 
     public static RequirementSet FromScan(ModuleFacts scan, CompileOptions options)
@@ -105,7 +106,7 @@ internal sealed class RequirementSet
 
         return new RequirementSet(
             members, ProgramFacts.UnboundedActivation, 1, FaultChains.Raised, [], ProgramNeeds.Nothing,
-            options.DeepestLevel, scan.TypesNamed, scan.SuspensionBound);
+            LevelsBeside(options), scan.TypesNamed, scan.SuspensionBound);
     }
 
     public RequirementSet Fitting(ProgramFacts? measured, FaultChains faults, int hostCalls)
@@ -194,6 +195,11 @@ internal sealed class RequirementSet
                 return false;
 
         return true;
+    }
+
+    private static int LevelsBeside(CompileOptions options)
+    {
+        return options.FeedsNextLevel ? Math.Max(1, options.DeepestLevel) : options.DeepestLevel;
     }
 
     private static void AddReadiness(HashSet<Requirement> members, CompileOptions options)

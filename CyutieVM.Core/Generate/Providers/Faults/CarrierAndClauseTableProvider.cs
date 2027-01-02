@@ -1,5 +1,6 @@
 using CyutieVM.Core.EGraph;
 using CyutieVM.Core.Generate.Emit;
+using CyutieVM.Core.Generate.Emit.Masked;
 using CyutieVM.Core.Generate.Forms.Routines;
 using CyutieVM.Core.Generate.Forms;
 using CyutieVM.Core.Generate.Meaning;
@@ -178,11 +179,12 @@ internal sealed partial class CarrierAndClauseTableProvider : IFaultsForm
 
     public void WriteRaise(
         IReadOnlyList<ApiMethod> reachable,
-        int name,
+        MeaningValue carrier,
         MeaningValue fault,
         IEngineTarget target,
-        FormParameters parameters) =>
-        ReachableFaults.WriteRaise(reachable, name, fault, target, parameters, GetCarrier(name, parameters), Name);
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks) =>
+        ReachableFaults.WriteRaise(reachable, carrier, fault, target, Name);
 
     public void WriteAll(
         IReadOnlyList<ApiMethod> reachable,
@@ -219,7 +221,10 @@ internal sealed partial class CarrierAndClauseTableProvider : IFaultsForm
     }
 
     public MeaningValue WriteLiveInFlight(
-        IReadOnlyList<ApiMethod> reachable, IEngineTarget target, FormParameters parameters)
+        IReadOnlyList<ApiMethod> reachable,
+        IEngineTarget target,
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks)
     {
         return target.Call(reachable[FaultRoutines.InFlight], [])
                ?? throw new EmissionException(
@@ -229,11 +234,12 @@ internal sealed partial class CarrierAndClauseTableProvider : IFaultsForm
 
     public MeaningValue WriteAccepts(
         IReadOnlyList<ApiMethod> reachable,
-        MeaningOp receiver,
+        MeaningValue accepting,
         MeaningValue carrier,
         IEngineTarget target,
-        FormParameters parameters) =>
-        ReachableFaults.WriteAccepts(reachable, carrier, target, Accepting(receiver, parameters));
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks) =>
+        ReachableFaults.WriteAccepts(reachable, carrier, target, accepting);
 
     public void WriteClear(
         IReadOnlyList<ApiMethod> reachable,
@@ -267,16 +273,6 @@ internal sealed partial class CarrierAndClauseTableProvider : IFaultsForm
         IReadOnlyList<ApiMethod> reachable, IEngineTarget target, FormParameters parameters)
     {
         target.Call(reachable[FaultRoutines.Leave], []);
-    }
-
-    public void WriteCrossed(
-        IReadOnlyList<ApiMethod> reachable,
-        MeaningValue fault,
-        MeaningValue carrier,
-        IEngineTarget target,
-        FormParameters parameters)
-    {
-        target.Call(reachable[FaultRoutines.Escape], [fault, carrier]);
     }
 
     private static int Bits(int positions)

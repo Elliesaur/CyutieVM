@@ -30,8 +30,6 @@ internal static class Suspensions
 
     public const string SavedWords = "words-kept";
 
-    public const string SavedReferences = "references-kept";
-
     /// <summary>The number of locations the values of one suspension occupy. It is a power of two.</summary>
     public const string RecordWidth = "record-width";
 
@@ -45,24 +43,6 @@ internal static class Suspensions
 
     public const string ClaimAt = "taken-at";
 
-    public const string StatusAt = "status-at";
-
-    public const string VersionAt = "version-at";
-
-    /// <summary>The field of the record with the framework's scheduling flags for a continuation.</summary>
-    public const string FlagsAt = "flags-at";
-
-    /// <summary>The reference location with the result a framework reads.</summary>
-    public const string ResultAt = "answer-at";
-
-    /// <summary>The reference location with the continuation a framework subscribed.</summary>
-    public const string ContinuationAt = "continuation-at";
-
-    /// <summary>The reference location with the value the continuation is passed.</summary>
-    public const string StateAt = "state-at";
-
-    public const string ReferenceLocations = "reference-locations";
-
     public const string ClaimValue = "taken-by";
 
     public const string StopsRoutine = "suspensionStops";
@@ -71,21 +51,13 @@ internal static class Suspensions
 
     public const string RecoversRoutine = "suspensionRecovers";
 
-    public const string ContainsRoutine = "suspensionHolds";
-
-    public const string SavedRoutine = "suspensionHeld";
-
     public const string ResumesRoutine = "suspensionResumes";
 
     public const string FreeRoutine = "suspensionGivesUp";
 
     public const string ResumedThroughRoutine = "suspensionResumedThrough";
 
-    public const string CompletedThroughRoutine = "suspensionCompletedThrough";
-
     public const string ResumptionInterface = "resumptionFace";
-
-    public const string CompletionInterface = "completionFace";
 
     /// <summary>The saved value with the number of locations the resumed activation takes.</summary>
     public const int ExtentWord = 0;
@@ -102,10 +74,6 @@ internal static class Suspensions
     /// <summary>The saved value with the first input. The others follow in order.</summary>
     public const int FirstInputWord = 4;
 
-    public const long Pending = 0;
-
-    public const long Succeeded = 1;
-
     /// <summary>The return position of an activation that nothing of the engine entered.</summary>
     public const long NothingReturnsTo = 0;
 
@@ -118,8 +86,7 @@ internal static class Suspensions
 
     public static IReadOnlyList<string> Family { get; } =
     [
-        StopsRoutine, SavesRoutine, RecoversRoutine, ContainsRoutine, SavedRoutine, ResumesRoutine, FreeRoutine,
-        ResumedThroughRoutine, CompletedThroughRoutine
+        StopsRoutine, SavesRoutine, RecoversRoutine, ResumesRoutine, FreeRoutine, ResumedThroughRoutine
     ];
 
     public static IExtentAndLifetimeForm ExtentOf(FormDescription description)
@@ -144,42 +111,27 @@ internal static class Suspensions
             target.DeclareRoutine(StopsRoutine, Word, [Word]),
             target.DeclareRoutine(SavesRoutine, null, [Word, Word, Word]),
             target.DeclareRoutine(RecoversRoutine, Word, [Word, Word]),
-            target.DeclareRoutine(ContainsRoutine, null, [Word, Word, MeaningType.Reference]),
-            target.DeclareRoutine(SavedRoutine, MeaningType.Reference, [Word, Word]),
             target.DeclareRoutine(ResumesRoutine, null, [Word]),
             target.DeclareRoutine(FreeRoutine, null, [Word]),
-            target.DeclareRoutine(ResumedThroughRoutine, MeaningType.Reference, [Word]),
-            target.DeclareRoutine(CompletedThroughRoutine, MeaningType.Reference, [Word])
+            target.DeclareRoutine(ResumedThroughRoutine, MeaningType.Reference, [Word])
         ];
     }
 
-    public static (ApiShape Resumption, ApiShape Completion) DeclareInterfaces(IEngineTarget target)
+    public static ApiShape DeclareInterface(IEngineTarget target)
     {
-        return (
-            target.DeclareInterface(FrameworkInterface.Resumption, ResumptionInterface, [Word]),
-            target.DeclareInterface(FrameworkInterface.Completion, CompletionInterface, [Word]));
+        return target.DeclareInterface(ResumptionInterface, [Word]);
     }
 
-    /// <summary>Returns the six members of both faces in the order their body writer reads them.</summary>
+    /// <summary>Returns the members of the face in the order their body writer reads them.</summary>
     public static IReadOnlyList<ApiMethod> GetInterfaceMembers(IEngineTarget target)
     {
-        List<string> named = [];
-        foreach (var (member, _, _) in ApiShape.Shapes(FrameworkInterface.Resumption))
-            named.Add($"{ResumptionInterface}.{member}");
-
-        foreach (var (member, _, _) in ApiShape.Shapes(FrameworkInterface.Completion))
-            named.Add($"{CompletionInterface}.{member}");
-
         List<ApiMethod> members = [];
-        foreach (var name in named)
+        foreach (var (member, _, _) in ApiShape.Shapes)
         {
-            ApiMethod? found = null;
-            foreach (var routine in target.Routines)
-                if (string.Equals(routine.Name, name, StringComparison.Ordinal))
-                    found = routine;
-
+            var name = $"{ResumptionInterface}.{member}";
             members.Add(
-                found ?? throw new EmissionException(
+                target.Routines.LastOrDefault(routine => string.Equals(routine.Name, name, StringComparison.Ordinal))
+                ?? throw new EmissionException(
                     $"No routine called '{name}' was declared and a framework face has no member to write."));
         }
 
@@ -244,16 +196,10 @@ internal static class Suspensions
             nameof(places), places, "A run of bits is at least one bit and shorter than the whole value.");
     }
 
-    /// <summary>Returns where a numbered field is in a run whose length must be a power of two.</summary>
-    public static long Stepped(int field, long step, long origin, long run)
-    {
-        return unchecked(field * step + origin) & (run - 1);
-    }
-
     public static long PlaceOf(int field, FormParameters parameters)
     {
-        return Stepped(
-            field, parameters.Number(SaveStep), parameters.Number(SaveOrigin), parameters.Number(RecordWidth));
+        return unchecked(field * parameters.Number(SaveStep) + parameters.Number(SaveOrigin))
+               & (parameters.Number(RecordWidth) - 1);
     }
 
     public static MeaningValue WriteSuspend(
@@ -275,16 +221,14 @@ internal static class Suspensions
         MeaningValue kept,
         IEngineTarget target)
     {
-        var keeps = resumable[kept.Type.IsReference ? 3 : 1];
+        var keeps = resumable[SuspensionRoutines.Save];
+        var at = target.Constant(Word, place);
         target.Call(
             keeps,
             [
                 resumption,
-                target.Constant(Word, place),
-                kept.Type.IsReference
-                    ? kept
-                    : Activations.Stored(
-                        target, locations, kept, keeps, Activations.Site(target, resumption, target.Constant(Word, place)))
+                at,
+                Activations.Stored(target, locations, kept, keeps, Activations.Site(target, resumption, at))
             ]);
     }
 
@@ -293,19 +237,17 @@ internal static class Suspensions
         IReadOnlyList<ApiMethod> locations,
         MeaningValue resumption,
         long place,
-        MeaningType type,
         IEngineTarget target,
         string form)
     {
-        var recovers = resumable[type.IsReference ? 4 : 2];
-        var recovered = target.Call(recovers, [resumption, target.Constant(Word, place)])
+        var recovers = resumable[SuspensionRoutines.Recover];
+        var at = target.Constant(Word, place);
+        var recovered = target.Call(recovers, [resumption, at])
                         ?? throw new EmissionException(
                             $"The Suspension form '{form}' reads a saved value back and the routine returned none.");
 
-        return type.IsReference
-            ? recovered
-            : Activations.Uncarried(
-                target, locations, recovered, recovers, Activations.Site(target, resumption, target.Constant(Word, place)));
+        return Activations.Uncarried(
+            target, locations, recovered, recovers, Activations.Site(target, resumption, at));
     }
 
     public static MeaningValue WriteOne(
@@ -327,6 +269,14 @@ internal static class Suspensions
         IEngineTarget target)
     {
         target.Call(resumable[at], [resumption]);
+    }
+
+    /// <summary>Returns why a fixed run of slots cannot keep every suspension or <c>null</c> when it can.</summary>
+    public static string? GetUnboundedReason(RequirementSet set)
+    {
+        return set.SuspensionBound > 0
+            ? null
+            : "It has a fixed number of places and nothing limits how many async methods wait at the same time";
     }
 
     /// <summary>Returns the number of slots a fixed run keeps for a set. It is a power of two.</summary>
@@ -394,12 +344,12 @@ internal static class Suspensions
         return (value << (int)by) | (value >> (int)(Turns - by));
     }
 
-    public static void AssertField(int field, int kept, string what, string form)
+    public static void AssertField(int field, int kept, string form)
     {
         if (field >= 0 && field < kept) return;
 
         throw new EmissionException(
-            $"The Suspension form '{form}' keeps {kept} {what} of one activation but {field} is not one of them.");
+            $"The Suspension form '{form}' keeps {kept} words of one activation but {field} is not one of them.");
     }
 
     public static long[] PickPositions(IReadOnlyList<long> free, int fields, WordStream words)

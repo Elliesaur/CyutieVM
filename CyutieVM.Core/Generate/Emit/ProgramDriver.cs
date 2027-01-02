@@ -53,6 +53,8 @@ internal sealed partial class ProgramDriver : IOperationSink
 
     private const string ProgramWalked = "programWalk";
 
+    private const string ProgramDials = "programDials";
+
     private const string ProgramStepped = "programStep";
 
     private const string ProgramNesting = "programNesting";
@@ -80,6 +82,8 @@ internal sealed partial class ProgramDriver : IOperationSink
 
     private const string ActivationStoredOn = "activationStoredOn";
 
+    private const string MachineFinishes = "machineFinishes";
+
     private const string ActivationStoppedIn = "activationStoppedIn";
 
     private const string ActivationEmptying = "activationEmptying";
@@ -97,8 +101,6 @@ internal sealed partial class ProgramDriver : IOperationSink
     private const string SignRoutine = "programSign";
 
     private const string HeapRoutine = "programHeap";
-
-    private const string FaultStored = "faultCarrierNamed";
 
     private const long MinusOne = -1;
 
@@ -147,7 +149,6 @@ internal sealed partial class ProgramDriver : IOperationSink
     private readonly Dictionary<(int Program, int Handler), CatchReceiver> _handlerReceivers = [];
 
     private ProgramLayout _layout = ProgramLayout.None;
-    private readonly List<(int Program, int Inputs, int Values)> _stopping = [];
 
     private ApiMethod? _material;
     private ApiMethod? _traces;
@@ -174,15 +175,14 @@ internal sealed partial class ProgramDriver : IOperationSink
     private ApiMethod? _fakeFrame;
     private ApiState? _carriedOn;
     private ApiState? _stoppedIn;
+    private ApiMethod? _finishes;
     private ApiState? _emptying;
     private ApiState? _uneven;
-    private ApiMethod? _returnsAsObject;
     private PlacementRoutines? _placements;
     private RecordClasses _classes = RecordClasses.Fixed;
     private ProgramForms? _forms;
     private ApiMethod? _object;
     private ApiMethod? _carrier;
-    private ApiMethod? _carried;
     private MeaningProgram? _writing;
     private IReadOnlyList<CatchReceiver> _receivers = [];
     private MaskStream? _masks;
@@ -219,6 +219,7 @@ internal sealed partial class ProgramDriver : IOperationSink
             ? SteeringValues.Of(emission.Programs, emission.TypeTags)
             : new HashSet<MeaningValue>();
         _locked = emission.LockedPrograms;
+        _texts = new SealedTexts(_seed, _literals, _runs, emission.Programs, _locked);
         _executes = emission.Executed;
         _execution = emission.Execution;
         _words = words;
@@ -295,8 +296,8 @@ internal sealed partial class ProgramDriver : IOperationSink
             ? _build.Target.DeclareState(ActivationStoppedIn, WordMasks.Word)
             : null;
 
-        _returnsAsObject = _build.Description.Set.Needs(Requirement.Suspension)
-            ? ActivationResult.Declare(_build.Target)
+        _finishes = _build.Description.Set.Needs(Requirement.Suspension)
+            ? _build.Target.DeclareRoutine(MachineFinishes, null, [])
             : null;
 
         _masks = _build.Target is IlTarget { SplitsValues: true } ? new MaskStream(_build.Target, _seed) : null;
@@ -317,7 +318,6 @@ internal sealed partial class ProgramDriver : IOperationSink
             _words.WriteMoves(_build.Target, (position, word) => WriteStore(laid, LifetimeClass.Constant, position, word));
         }
 
-        WriteFaultStore();
         _tally.Reaches(_reached.Programs);
         CollectReceivers();
         Searching();
@@ -548,6 +548,12 @@ internal sealed partial class ProgramDriver : IOperationSink
                       ?? throw new EmissionException(
                           "No program is being written and no input of one is read back.");
 
+        TakeInputs(program);
+        OpenTexts(program);
+    }
+
+    private void TakeInputs(MeaningProgram program)
+    {
         var chosen = _build.Description.Of(Requirement.Activation);
         var form = Serving<IActivationForm>(Requirement.Activation);
         var records = Family(Requirement.Activation, ActivationRecords, null);
@@ -870,60 +876,13 @@ internal sealed partial class ProgramDriver : IOperationSink
                    "Writing a number returns where its characters end and the host call returned nothing.");
     }
 
-    private void WriteStringsRoutine()
-    {
-        if (_literals.Count == 0 && _runs.Count == 0) return;
-
-        var laying = _build.Target.DeclareRoutine(StringsRoutine, null, []);
-        try
-        {
-            var puts = Family(Requirement.Store, AddressableLocations, null)[StoreRoutines.Write];
-            var related = Related();
-            var constants = Constants();
-            _build.Target.Begin(laying);
-
-            for (var at = 0; at < _literals.Count; at++)
-            {
-                var text = _literals[at];
-                var held = constants - 1 - at;
-                related.PutRun(_build.Target, LifetimeClass.Dynamic, text.Run, [text.Text.Length]);
-                if (text.Text.Length > 0)
-                    related.PutRun(
-                        _build.Target, LifetimeClass.Dynamic, text.Characters, [.. text.Text.Select(letter => (long)letter)]);
-
-                WriteStore(puts, LifetimeClass.Constant, held, PassText(text));
-                _pooled[text.Reference] = held;
-            }
-
-            foreach (var run in _runs)
-                related.PutRun(_build.Target, LifetimeClass.Dynamic, run.Position, run.Cells);
-
-            _build.Target.Return(null);
-            _build.Target.End();
-        }
-        catch (Exception refused) when (refused is EmissionException or FormCompositionException
-                                           or InvalidOperationException or NotSupportedException
-                                           or KeyNotFoundException or ArgumentException)
-        {
-            _build.Target.Withdraw(laying);
-            _pooled.Clear();
-            _tally.Declined(
-                $"the {_literals.Count} strings and {_runs.Count} runs of cells this build's programs name are "
-                + $"written by nothing: {refused.Message}");
-
-            return;
-        }
-
-        _fillers.Add(laying);
-        _tally.Pooled(_literals.Count);
-    }
-
     private HostWords Related()
     {
         return HostWords.Over(
             _build.Description,
             _build.Api(Requirement.Store).GetStates(PreRelatedLocations),
-            _seed);
+            _seed,
+            new RunRepaint(_build));
     }
 
     private void WriteStore(ApiMethod puts, LifetimeClass lifetime, long position, MeaningValue word)
@@ -939,35 +898,6 @@ internal sealed partial class ProgramDriver : IOperationSink
     private MeaningValue NextNumber(long word)
     {
         return _build.Target.Constant(WordMasks.Word, word);
-    }
-
-    private MeaningValue PassText(PooledText text)
-    {
-        var chosen = _build.Description.Of(Requirement.Boundary);
-        var slot = _build.Variant.SlotOf(0);
-        var hostCall = new MeaningOp
-        {
-            Effect = MeaningEffect.Cross,
-            HostCall = Boundaries.TextOut,
-            Operands =
-            [
-                _build.Target.Constant(WordMasks.Word, text.Characters),
-                _build.Target.Constant(WordMasks.Word, text.Text.Length)
-            ],
-            Result = _build.Target.Constant(MeaningType.Reference, 0)
-        };
-
-        return Serving<IBoundaryForm>(Requirement.Boundary).WriteCross(
-                   Family(Requirement.Boundary, ConvertsValues, slot),
-                   Family(Requirement.Boundary, HostServices, slot),
-                   hostCall,
-                   CrossedWords.Of(hostCall),
-                   _build.Target,
-                   chosen.Parameters,
-                   _build.Description.Set)
-               ?? throw new EmissionException(
-                   "Making a string the host contains returns the value naming it and this host call returned "
-                   + "none.");
     }
 
     private long Constants()
@@ -1634,6 +1564,7 @@ internal sealed partial class ProgramDriver : IOperationSink
         var threaded = Family(Requirement.Control, StoresPosition, Threaded);
         var ended = Ends();
         var frame = _frames.GetValueOrDefault(program.Id);
+        var dials = Serving<IProgramForm>(Requirement.Program).CallsByBook ? WriteDialing(program) : null;
         target.Begin(inside);
         if (frame > 0 && Framing() is { } framing) framing.WriteEnter(target, frame);
 
@@ -1682,7 +1613,7 @@ internal sealed partial class ProgramDriver : IOperationSink
                      "The position control is at is a value and the routine reading one returned none.");
 
         Trace(EngineTrace.Position, at);
-        if (FindSoleRoutine(program) is { } every)
+        if ((dials ?? FindSoleRoutine(program)) is { } every)
         {
             CallRoutine(every, at, ended, again, leaving);
             Bounces(leaving, frame);
@@ -1728,6 +1659,35 @@ internal sealed partial class ProgramDriver : IOperationSink
         EngineRefusal.Raise(target, EngineRefusal.NoProgramRoutine);
         Bounces(leaving, frame);
         target.End();
+    }
+
+    // Only routines that take the position are in a book because its entries are all called alike.
+    private ApiMethod? WriteDialing(MeaningProgram program)
+    {
+        List<(long Number, ApiMethod Runs)> entries =
+            [.. _routines.Where(one => one.Program == program.Id).Select(one => (one.At, one.Runs))];
+        if (entries.Count < 2 || entries.Any(entry => !_takesPosition.Contains(entry.Runs))) return null;
+
+        var target = _build.Target;
+        var dials = target.DeclareRoutine(ProgramDials + program.Id, WordMasks.Word, [WordMasks.Word]);
+        var at = target.Begin(dials)[0];
+        List<(long Number, EngineLabel Lands)> arms = [.. entries.Select(entry => (entry.Number, target.Label()))];
+        var nowhere = target.Label();
+        new DispatchTree(new WordStream(_build.Variant.Seed, Walking ^ unchecked((ulong)program.Id)))
+            .Write(target, at, arms, nowhere);
+        for (var arm = 0; arm < arms.Count; arm++)
+        {
+            target.Mark(arms[arm].Lands);
+            target.Return(target.Call(entries[arm].Runs, [at]));
+        }
+
+        target.Mark(nowhere);
+        EngineRefusal.Raise(target, EngineRefusal.NoProgramRoutine);
+        target.End();
+        target.UseBook(dials, entries);
+        _takesPosition.Add(dials);
+
+        return dials;
     }
 
     private void CallRoutine(ApiMethod runs, MeaningValue at, long ended, EngineLabel again, EngineLabel leaving)

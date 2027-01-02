@@ -14,5 +14,11 @@ internal enum MaskOperation
     Rotate,
 
     /// <summary>XORs the upper bits into the lower ones. The step undoes itself.</summary>
-    Fold
+    Fold,
+
+    /// <summary>XORs a mix of the lower half and a key into the upper half. The step undoes itself.</summary>
+    MixUpper,
+
+    /// <summary>XORs a mix of the upper half and a key into the lower half. The step undoes itself.</summary>
+    MixLower
 }

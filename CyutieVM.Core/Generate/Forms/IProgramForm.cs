@@ -13,6 +13,9 @@ internal interface IProgramForm : IFormProvider
         return false;
     }
 
+    /// <summary>Gets whether a step is called by an address from a book. Its number is compared otherwise.</summary>
+    bool CallsByBook => false;
+
     long NameOf(ProgramLayout laid, int program, FormParameters parameters);
 
     /// <summary>Returns the value this form uses to mark an activation that ended in a body.</summary>

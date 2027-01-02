@@ -10,4 +10,10 @@ internal sealed class StagedPartInfo
 
     /// <summary>Gets the numbers the program uses in first read order.</summary>
     public required IReadOnlyList<long> Numbers { get; init; }
+
+    /// <summary>Gets the position and value of each cell that only locked programs read.</summary>
+    public required IReadOnlyList<(long Position, long Value)> Cells { get; init; }
+
+    /// <summary>Gets everything that is staged. The cells follow the numbers.</summary>
+    public IReadOnlyList<long> Words => [.. Numbers, .. Cells.Select(cell => cell.Value)];
 }

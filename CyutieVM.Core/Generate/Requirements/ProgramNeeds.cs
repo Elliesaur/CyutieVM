@@ -140,7 +140,9 @@ internal sealed class ProgramNeeds
                 locations[at] = Math.Max(locations[at], held[at]);
         }
 
-        if (literals.Count > 0) locations[(int)LifetimeClass.Constant] += literals.Count;
+        if (literals.Count > 0)
+            locations[(int)LifetimeClass.Constant] +=
+                literals.Count + programs.Count(program => program.Texts().Count > 0);
 
         locations[(int)LifetimeClass.Constant] += CountLocked(programs, sealedPrograms);
         locations[(int)LifetimeClass.Constant] += executed;
@@ -270,12 +272,7 @@ internal sealed class ProgramNeeds
         Dictionary<int, int> reentries = [];
         foreach (var program in programs)
         {
-            var activation = 0;
-            foreach (var value in program.Stored())
-                if (value.Lifetime is LifetimeClass.Activation)
-                    activation++;
-
-            var keeps = Math.Max(1, program.Parameters.Count) + (program.Suspends ? activation : 0);
+            var keeps = Math.Max(1, program.Parameters.Count);
             reentries[program.Id] = Math.Max(reentries.GetValueOrDefault(program.Id), keeps);
         }
 

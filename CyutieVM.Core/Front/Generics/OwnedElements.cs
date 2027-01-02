@@ -39,9 +39,7 @@ internal sealed class OwnedElements
         };
     }
 
-    /// <summary>
-    ///     Determines whether a type is a class of the module or an interface only its classes implement.
-    /// </summary>
+    /// <summary>Determines whether a type is a class or an interface of the module.</summary>
     public bool IsClass(TypeSignature element)
     {
         return element is TypeDefOrRefSignature { Type: TypeDefinition definition }

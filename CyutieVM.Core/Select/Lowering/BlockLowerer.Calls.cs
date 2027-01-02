@@ -533,29 +533,33 @@ internal sealed partial class BlockLowerer
         return result;
     }
 
+    // The program marks its derivation by calling a method of its own. The call follows as any other.
+    private void DeriveSecret(CilInstruction ins, MethodDefinition unlock, EClassId[] args)
+    {
+        if (args.Length != 1)
+            throw Unsupported(ins, "The method a build names as its derivation takes the candidate and nothing else.");
+
+        if (unlock.Signature?.ParameterTypes[0].IsTypeOf("System", "String") == true)
+        {
+            _core.EmitSecretUnlockText(args[0]);
+
+            return;
+        }
+
+        // A character array the host made is copied into this machine's memory first.
+        var candidate = FindHostRunRoutines(ins, unlock, 0, args[0]) is { } routines
+            ? _core.EmitCall(routines.FromHost, [args[0], EmitIsHostRun(args[0])])
+            : args[0];
+        _core.EmitSecretUnlock(candidate);
+    }
+
     private EClassId LowerCallCore(CilInstruction ins, EClassId[] args, Width[] argWidths)
     {
         if (ins.Operand is not IMethodDescriptor rawCallee)
             throw Unsupported(ins, "A call with no method operand is not supported.");
 
-        // The program marks its derivation by calling a method of its own. That call becomes a host call and nothing
-        // named is called at the site.
         if (_secretUnlock is not null && ReferenceEquals(ResolveCallee(rawCallee), _secretUnlock))
-        {
-            if (args.Length != 1)
-                throw Unsupported(ins,
-                    "The method a build names as its derivation takes the candidate and nothing else.");
-
-            if (_secretUnlock.Signature?.ParameterTypes[0].IsTypeOf("System", "String") == true)
-                return _core.EmitSecretUnlockText(args[0]);
-
-            // A character array the host made is copied into this machine's memory first.
-            var candidate = FindHostRunRoutines(ins, _secretUnlock, 0, args[0]) is { } routines
-                ? _core.EmitCall(routines.FromHost, [args[0], EmitIsHostRun(args[0])])
-                : args[0];
-
-            return _core.EmitSecretUnlock(candidate);
-        }
+            DeriveSecret(ins, _secretUnlock, args);
 
         if (_metadata.TryLowerTypeInitializerGuard(ins, args, out var guarded))
             return guarded;

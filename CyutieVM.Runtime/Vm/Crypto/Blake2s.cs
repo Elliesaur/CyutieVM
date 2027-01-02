@@ -6,7 +6,19 @@ public static class Blake2s
     /// <summary>How many bytes the digest is.</summary>
     public const int DigestBytes = 32;
 
+    /// <summary>How many words of memory a digest works in.</summary>
+    public const int WorkWords = WorkingAt + BlockWords;
+
     private const int BlockBytes = 64;
+
+    private const int BlockWords = 16;
+
+    private const int StateWords = 8;
+
+    /// <summary>The words of the message follow the state.</summary>
+    private const int MessageAt = StateWords;
+
+    private const int WorkingAt = MessageAt + BlockWords;
 
     private const int Rounds = 10;
 
@@ -62,80 +74,63 @@ public static class Blake2s
             throw new ArgumentException("A key longer than the digest is not taken.", nameof(key));
 #endif
 
-        var h = new uint[8];
-        for (var i = 0; i < 8; i++) h[i] = Iv[i];
-        h[0] ^= 0x01010000u ^ ((uint)key.Length << 8) ^ DigestBytes;
+        var digest = new byte[DigestBytes];
+        Digest(message, key, digest, new uint[WorkWords]);
 
-        var block = new byte[BlockBytes];
-        var words = new uint[16];
-        var working = new uint[16];
+        return digest;
+    }
+
+    /// <summary>Computes the digest of a message under a key in memory of the caller.</summary>
+    /// <param name="message">The bytes to digest.</param>
+    /// <param name="key">A key of at most thirty two bytes. An empty key gives the unkeyed digest.</param>
+    /// <param name="digest">Receives the thirty two bytes. It may be the key.</param>
+    /// <param name="work">
+    ///     At least <see cref="WorkWords" /> words. They give the digest away until they are cleared.
+    /// </param>
+    public static void Digest(byte[] message, byte[] key, byte[] digest, uint[] work)
+    {
+        for (var i = 0; i < StateWords; i++) work[i] = Iv[i];
+        work[0] ^= 0x01010000u ^ ((uint)key.Length << 8) ^ DigestBytes;
+
         ulong counted = 0;
         var at = 0;
 
         // The key block is also the last block when the message is empty.
         if (key.Length > 0)
         {
-            for (var i = 0; i < key.Length; i++) block[i] = key[i];
             counted = BlockBytes;
-            if (message.Length == 0)
-            {
-                Compress(h, block, words, working, counted, true);
+            Compress(work, key, 0, key.Length, counted, message.Length == 0);
+        }
 
-                return ToDigest(h);
+        if (key.Length == 0 || message.Length > 0)
+        {
+            for (; message.Length - at > BlockBytes; at += BlockBytes)
+            {
+                counted += BlockBytes;
+                Compress(work, message, at, BlockBytes, counted, false);
             }
 
-            Compress(h, block, words, working, counted, false);
-            for (var i = 0; i < BlockBytes; i++) block[i] = 0;
+            counted += (ulong)(message.Length - at);
+            Compress(work, message, at, message.Length - at, counted, true);
         }
 
-        while (message.Length - at > BlockBytes)
-        {
-            for (var i = 0; i < BlockBytes; i++) block[i] = message[at + i];
-            counted += BlockBytes;
-            Compress(h, block, words, working, counted, false);
-            at += BlockBytes;
-        }
-
-        for (var i = 0; i < BlockBytes; i++) block[i] = 0;
-        var remaining = message.Length - at;
-        for (var i = 0; i < remaining; i++) block[i] = message[at + i];
-        counted += (ulong)remaining;
-        Compress(h, block, words, working, counted, true);
-
-        return ToDigest(h);
+        for (var i = 0; i < DigestBytes; i++) digest[i] = (byte)(work[i >> 2] >> ((i & 3) * 8));
     }
 
-    private static byte[] ToDigest(uint[] h)
+    private static void Compress(uint[] work, byte[] bytes, int from, int count, ulong counted, bool last)
     {
-        var digest = new byte[DigestBytes];
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < BlockWords; i++) work[MessageAt + i] = 0;
+        for (var i = 0; i < count; i++) work[MessageAt + (i >> 2)] |= (uint)bytes[from + i] << ((i & 3) * 8);
+
+        for (var i = 0; i < StateWords; i++)
         {
-            digest[(i * 4) + 0] = (byte)h[i];
-            digest[(i * 4) + 1] = (byte)(h[i] >> 8);
-            digest[(i * 4) + 2] = (byte)(h[i] >> 16);
-            digest[(i * 4) + 3] = (byte)(h[i] >> 24);
+            work[WorkingAt + i] = work[i];
+            work[WorkingAt + StateWords + i] = Iv[i];
         }
 
-        return digest;
-    }
-
-    private static void Compress(uint[] h, byte[] block, uint[] words, uint[] v, ulong counted, bool last)
-    {
-        for (var i = 0; i < 16; i++)
-            words[i] = block[i * 4]
-                       | ((uint)block[(i * 4) + 1] << 8)
-                       | ((uint)block[(i * 4) + 2] << 16)
-                       | ((uint)block[(i * 4) + 3] << 24);
-
-        for (var i = 0; i < 8; i++)
-        {
-            v[i] = h[i];
-            v[i + 8] = Iv[i];
-        }
-
-        v[12] ^= (uint)counted;
-        v[13] ^= (uint)(counted >> 32);
-        if (last) v[14] ^= 0xFFFFFFFFu;
+        work[WorkingAt + 12] ^= (uint)counted;
+        work[WorkingAt + 13] ^= (uint)(counted >> 32);
+        if (last) work[WorkingAt + 14] ^= 0xFFFFFFFFu;
 
         for (var round = 0; round < Rounds; round++)
         {
@@ -143,12 +138,18 @@ public static class Blake2s
             for (var mix = 0; mix < 8; mix++)
             {
                 var lane = mix * 4;
-                Mix(v, Lanes[lane], Lanes[lane + 1], Lanes[lane + 2], Lanes[lane + 3],
-                    words[s[mix * 2]], words[s[(mix * 2) + 1]]);
+                Mix(
+                    work,
+                    WorkingAt + Lanes[lane],
+                    WorkingAt + Lanes[lane + 1],
+                    WorkingAt + Lanes[lane + 2],
+                    WorkingAt + Lanes[lane + 3],
+                    work[MessageAt + s[mix * 2]],
+                    work[MessageAt + s[(mix * 2) + 1]]);
             }
         }
 
-        for (var i = 0; i < 8; i++) h[i] ^= v[i] ^ v[i + 8];
+        for (var i = 0; i < StateWords; i++) work[i] ^= work[WorkingAt + i] ^ work[WorkingAt + StateWords + i];
     }
 
     private static void Mix(uint[] v, int a, int b, int c, int d, uint x, uint y)

@@ -281,13 +281,12 @@ internal sealed class HostObjectTypes
         return defined.IsInterface ? OnlyHeldImplement(defined) : _types.Contains(defined);
     }
 
-    // A struct implementer would be a box in engine memory.
     private bool OnlyHeldImplement(TypeDefinition contract)
     {
         var implementers = TypeHierarchy.Implementers(contract);
 
         return implementers.Count > 0
-               && implementers.All(type => !type.IsValueType && (type.IsAbstract || _types.Contains(type)));
+               && implementers.All(type => type.IsAbstract || _types.Contains(type));
     }
 
     public static bool IsPassedAsHostObject(TypeSignature declared)

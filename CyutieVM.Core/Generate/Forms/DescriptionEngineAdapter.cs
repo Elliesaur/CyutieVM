@@ -25,6 +25,7 @@ internal sealed class DescriptionEngineAdapter : ITargetEngine
     private readonly int _hostObjectCheck;
     private readonly bool _collects;
     private readonly int _taken;
+    private readonly ReadOnlyMemory<byte> _watermark;
     private FormCostTable? _prices;
 
     public DescriptionEngineAdapter(ModuleFacts scan, CompileOptions options, HostObjectTypes? hostObjects = null)
@@ -37,13 +38,10 @@ internal sealed class DescriptionEngineAdapter : ITargetEngine
         _hostObjectCheck = Boundaries.HostObjectCheckAt(options.Boundary);
 
         var chosen = RequirementSet.FromScan(scan, options);
-        var picked = _envelope.Supplied is null
-            ? _composer.Draw(chosen, options.Seed, _envelope)
-            : FormDescription.OverPinned(_envelope, chosen);
-
-        Described = options.EnableProtection
-            ? picked.Watermarked(Watermark.Publish(options.Keys, options.Licence))
-            : picked;
+        _watermark = options.EnableProtection ? Watermark.Publish(options.Keys, options.Licence) : default;
+        Described = _envelope.Supplied is null
+            ? _composer.Draw(chosen, options.Seed, _envelope, _watermark)
+            : Marked(FormDescription.OverPinned(_envelope, chosen));
 
         _composer.Check(Described);
         Accepts = Accepted(hostObjects ?? HostObjectTypes.None);
@@ -59,6 +57,7 @@ internal sealed class DescriptionEngineAdapter : ITargetEngine
         _envelope = picked._envelope;
         _numbering = picked._numbering;
         _seed = picked._seed;
+        _watermark = picked._watermark;
         _allocationHostCall = picked._allocationHostCall;
         _hostObjectCheck = picked._hostObjectCheck;
         _collects = true;
@@ -77,6 +76,15 @@ internal sealed class DescriptionEngineAdapter : ITargetEngine
     public bool Emits => true;
 
     public IdentityRegister? Numbering => _numbering;
+
+    public void Relate(Func<TypeFamilies> families)
+    {
+        if (_numbering is null) return;
+
+        var chosen = Described.Of(Requirement.Identity);
+        if (FormCatalog.ProviderOf(chosen) is IFamilyForm form)
+            _numbering.Relate(form.TagsOver(families(), chosen.Parameters));
+    }
 
     public IFormGeometry GeometryOf(StaticLayout statics, CallConvention? convention)
     {
@@ -170,10 +178,15 @@ internal sealed class DescriptionEngineAdapter : ITargetEngine
         };
     }
 
+    private FormDescription Marked(FormDescription description)
+    {
+        return _watermark.IsEmpty ? description : description.Watermarked(_watermark);
+    }
+
     private FormDescription Declare(RequirementSet set)
     {
         var described = _envelope.Supplied is null
-            ? _composer.Draw(set, _seed, _envelope)
+            ? _composer.Draw(set, _seed, _envelope, _watermark)
             : FormDescription.FromEnvelope(_envelope, set);
 
         _composer.Check(described);

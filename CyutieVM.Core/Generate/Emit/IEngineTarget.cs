@@ -38,8 +38,8 @@ internal interface IEngineTarget
 
     ApiMethod DeclareRoutine(string name, MeaningType? result, IReadOnlyList<MeaningType> parameters);
 
-    /// <summary>Declares an engine type that implements one interface a framework calls.</summary>
-    ApiShape DeclareInterface(FrameworkInterface face, string name, IReadOnlyList<MeaningType> held);
+    /// <summary>Declares an engine type that a framework resumes a stopped activation through.</summary>
+    ApiShape DeclareInterface(string name, IReadOnlyList<MeaningType> held);
 
     MeaningValue Instance(ApiShape face, IReadOnlyList<MeaningValue> held);
 
@@ -134,6 +134,22 @@ internal interface IEngineTarget
     void Release(MeaningValue allocated);
 
     MeaningValue? Call(ApiMethod entry, IReadOnlyList<MeaningValue> arguments);
+
+    /// <summary>
+    ///     Lets a routine that sends a number on to other routines look them up in a book. A target that has no books
+    ///     keeps the body the routine has.
+    /// </summary>
+    void UseBook(ApiMethod routine, IReadOnlyList<(long Number, ApiMethod Runs)> entries)
+    {
+    }
+
+    /// <summary>
+    ///     Lets a routine share its body with another one. It is only called with the given number. A target that
+    ///     cannot do that keeps the body the routine has.
+    /// </summary>
+    void ShareBody(ApiMethod routine, long number)
+    {
+    }
 
     /// <summary>Gets whether an entry of this target claims a block of its own.</summary>
     bool Isolates { get; }

@@ -89,7 +89,8 @@ internal static class BuildArgumentParser
                 options with { ParserTricks = ParserTrickCatalog.Parse(reader.ReadText().Split(',')) }),
 
             ["--secret"] = Option((options, reader) => options with { Secret = reader.ReadText() }),
-            ["--secret-guard"] = Option((options, reader) => options with { SecretGuard = reader.ReadText() }),
+            ["--secret-guard"] = Option((options, reader) =>
+                options with { SecretGuard = string.Join(',', (string?[])[options.SecretGuard, reader.ReadText()]) }),
             ["--secret-unlock"] = Option((options, reader) => options with { SecretUnlock = reader.ReadText() }),
             ["--secret-rounds"] = Option((options, reader) => options with { SecretRounds = reader.ReadNumber() }),
 

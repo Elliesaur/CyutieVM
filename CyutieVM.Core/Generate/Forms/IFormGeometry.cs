@@ -44,6 +44,13 @@ internal interface IFormGeometry
     /// <summary>Returns the value an instance of one type stores for a type test to read.</summary>
     long TagFor(int type);
 
+    /// <summary>Gets whether <see cref="QuestionFor" /> has a test for any types.</summary>
+    bool HasQuestions { get; }
+
+    /// <summary>Returns the test exactly these types pass or null if a test has to compare with each of them.</summary>
+    // Only an object that stores a type's value may be tested. Any other value can pass by accident.
+    TypeQuestion? QuestionFor(IReadOnlyList<int> types);
+
     /// <summary>Gets the value <see cref="TagFor" /> returns for each type numbered so far.</summary>
     IReadOnlyCollection<long> Tags { get; }
 

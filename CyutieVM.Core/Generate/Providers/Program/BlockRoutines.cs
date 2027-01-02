@@ -38,7 +38,8 @@ internal static class BlockRoutines
         IReadOnlyList<long> results,
         VariantAssignment variant,
         IEngineTarget target,
-        IOperationSink stands)
+        IOperationSink stands,
+        bool isFoundByNumber = false)
     {
         List<ApiMethod> routines = [];
         for (var group = 0; group < groups.Count; group++)
@@ -55,12 +56,17 @@ internal static class BlockRoutines
             List<(long Number, EngineLabel Lands)> arms = [];
             foreach (var block in held) arms.Add((numbers[block], target.Label()));
 
-            var otherwise = target.Label();
             var pathed = stands.ReadPath(target, held.Select(block => (numbers[block], starts[block])));
-            new DispatchTree(words).Write(target, position, arms, otherwise, pathed);
 
-            target.Mark(otherwise);
-            PlacedBlocks.Refuse(target);
+            // Whoever found a routine by its number has compared it already.
+            if (!isFoundByNumber || held.Count > 1 || pathed is not null)
+            {
+                var otherwise = target.Label();
+                new DispatchTree(words).Write(target, position, arms, otherwise, pathed);
+
+                target.Mark(otherwise);
+                PlacedBlocks.Refuse(target);
+            }
 
             foreach (var arm in PlacedBlocks.BlockOrder(arms.Count, words))
             {

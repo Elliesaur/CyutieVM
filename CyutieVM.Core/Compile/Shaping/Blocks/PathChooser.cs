@@ -9,6 +9,9 @@ namespace CyutieVM.Core.Compile.Shaping.Blocks;
 /// <summary>Writes the code that picks one of several copies while the program runs.</summary>
 internal sealed class PathChooser
 {
+    /// <summary>The copies of a place that mostly stays with one.</summary>
+    public const int SeldomCopies = 2;
+
     private const string Purpose = "paths/v1";
 
     private readonly ModuleDefinition _module;
@@ -39,24 +42,23 @@ internal sealed class PathChooser
         Count++;
 
         return new PathPick(
-            copies, _module.CorLibTypeFactory.Int32,
+            _module.CorLibTypeFactory.Int32,
             [CilInstruction.CreateLdcI4(copies), new CilInstruction(CilOpCodes.Call, Next)]);
     }
 
-    /// <summary>Has a place mostly stay with one copy. This costs little where the code repeats.</summary>
-    public PathPick PickSeldom(int copies)
+    /// <summary>Has a place mostly stay with one of two copies. This costs little where the code repeats.</summary>
+    public PathPick PickSeldom()
     {
         Count++;
-        var picked = copies < 4 ? 2 : 4;
         var path = Routine.Fields.Single(field => field.Name == nameof(PathRoutine.Path));
 
-        return new PathPick(picked, _module.CorLibTypeFactory.Int32,
+        return new PathPick(_module.CorLibTypeFactory.Int32,
         [
             new CilInstruction(CilOpCodes.Ldsfld, path),
             new CilInstruction(CilOpCodes.Ldc_I4, 32 + _draw.Next(30)),
             new CilInstruction(CilOpCodes.Shr_Un),
             new CilInstruction(CilOpCodes.Conv_I4),
-            new CilInstruction(CilOpCodes.Ldc_I4, picked - 1),
+            new CilInstruction(CilOpCodes.Ldc_I4, SeldomCopies - 1),
             new CilInstruction(CilOpCodes.And)
         ]);
     }

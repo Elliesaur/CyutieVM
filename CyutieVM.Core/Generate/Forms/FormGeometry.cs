@@ -73,20 +73,29 @@ internal sealed class FormGeometry : IFormGeometry
 
     public int SpillBasePlace => Framed().SpillBaseOffset;
 
+    public bool HasQuestions => _numbering?.Tags is not null;
+
     public IReadOnlyCollection<long> Tags => _numbering is null ? [] : [.. _numbering.Types.Values.Select(TagFor)];
 
     public long KeyOf(int type)
     {
         return _identity is null
             ? ObjectLayout.OpaqueKeyFor(type, _seed)
-            : _identity.KeyOf(Numbered(type), _distinguishing);
+            : _numbering!.Tags?.KeyOf(type, Numbered(type)) ?? _identity.KeyOf(Numbered(type), _distinguishing);
     }
 
     public long TagFor(int type)
     {
         return _identity is null
             ? ObjectLayout.OpaqueKeyFor(type, _seed)
-            : _identity.TagFor(Numbered(type), _distinguishing);
+            : _numbering!.Tags?.TagFor(type, Numbered(type)) ?? _identity.TagFor(Numbered(type), _distinguishing);
+    }
+
+    public TypeQuestion? QuestionFor(IReadOnlyList<int> types)
+    {
+        if (_numbering?.Tags is not { } tags) return null;
+
+        return types is [var only] ? tags.QuestionFor(Numbered(only)) : tags.QuestionFor(types);
     }
 
     public int DispatchPlace(int slot)

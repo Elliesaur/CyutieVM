@@ -576,6 +576,7 @@ internal sealed partial class Compiler
         _typeShapes = typeShapes;
         _objectShapes = objectShapes;
         _callBodies = new CallBodies(objectShapes);
+        _engine.Relate(() => TypeFamilies.Of(_objectShapes));
 
         // This must follow the dispatch vectors. A slot with a kept CLR body means the blob allocates no object of that
         // type.

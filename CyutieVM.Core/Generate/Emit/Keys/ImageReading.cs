@@ -35,6 +35,8 @@ internal sealed class ImageReading
     private readonly List<Func<ReadingRequest, ImageSite>> _quick;
     private readonly List<Func<ReadingRequest, ImageSite>> _settled;
     private readonly Queue<Func<ReadingRequest, ImageSite>> _next = new();
+    private readonly Func<ReadingRequest, ImageSite> _checksWord;
+    private readonly RunWordProof? _word;
 
     public ImageReading(
         IlTarget target, KeySchedule keys, AlgorithmClones kept, BoundSystem system, int release,
@@ -94,9 +96,9 @@ internal sealed class ImageReading
             _ways.AddRange(Enumerable.Repeat<Func<ReadingRequest, ImageSite>>(
                 asked => Watches.Add(ProcessWatch.Opened, !asked.IsHot), MoreLooks));
 
-        if (word is not null)
-            _ways.AddRange(Enumerable.Repeat<Func<ReadingRequest, ImageSite>>(
-                _ => Watches.AddRunWord(), WordChecks));
+        _word = word;
+        _checksWord = _ => Watches.AddRunWord();
+        if (word is not null) _ways.AddRange(Enumerable.Repeat(_checksWord, WordChecks));
 
         Offers = new OfferReadings(target, keys, kept.Offers, Calls);
         _ways.AddRange(offers.Select<OfferKind, Func<ReadingRequest, ImageSite>>(
@@ -227,13 +229,16 @@ internal sealed class ImageReading
     ///     quick one.
     /// </summary>
     public IReadOnlyList<ImageSite> Add(
-        int count, IReadOnlyList<MethodDefinition> methods, Random draw, bool isHot)
+        int count, MethodDefinition routine, IReadOnlyList<MethodDefinition> methods, Random draw, bool isHot)
     {
-        List<ImageSite> sites = [.. Enumerable.Range(0, count).Select(_ => Limited(Next(methods, draw, isHot)))];
+        var request = new ReadingRequest(methods, isHot);
+        var canCheckWord = !SuppliesWord(routine);
+        List<ImageSite> sites =
+            [.. Enumerable.Range(0, count).Select(_ => Limited(Next(draw, canCheckWord)(request)))];
         if (Kept is null || !sites.Any(site => site.IsSlow)) return sites;
 
         if (!sites.Any(site => site.IsQuick))
-            sites.Add(Limited(_quick[draw.Next(_quick.Count)](new ReadingRequest(methods, isHot))));
+            sites.Add(Limited(_quick[draw.Next(_quick.Count)](request)));
 
         return [.. sites.OrderByDescending(site => site.IsQuick)];
     }
@@ -281,7 +286,20 @@ internal sealed class ImageReading
 
     // Every way is used in a random order before any is used again. A rewriter that knows only some ways then leaves
     // the others.
-    private ImageSite Next(IReadOnlyList<MethodDefinition> methods, Random draw, bool isHot)
+    private Func<ReadingRequest, ImageSite> Next(Random draw, bool canCheckWord)
+    {
+        var way = Next(draw);
+        if (canCheckWord || way != _checksWord) return way;
+
+        // It goes back after another way is found. It may be the last one of this order.
+        var skipped = 0;
+        for (; way == _checksWord; skipped++) way = Next(draw);
+        for (; skipped > 0; skipped--) _next.Enqueue(_checksWord);
+
+        return way;
+    }
+
+    private Func<ReadingRequest, ImageSite> Next(Random draw)
     {
         if (_next.Count == 0)
         {
@@ -290,7 +308,7 @@ internal sealed class ImageReading
             foreach (var way in order) _next.Enqueue(way);
         }
 
-        return _next.Dequeue()(new ReadingRequest(methods, isHot));
+        return _next.Dequeue();
     }
 
     /// <summary>
@@ -299,6 +317,12 @@ internal sealed class ImageReading
     public ImageSite AddSettled(IReadOnlyList<MethodDefinition> methods, Random draw)
     {
         return Limited(_settled[draw.Next(_settled.Count)](new ReadingRequest(methods, false)));
+    }
+
+    // A check of the run's value asks for the value. What supplies it would call itself forever.
+    private bool SuppliesWord(MethodDefinition routine)
+    {
+        return _word?.Supplies is { } supplies && WatchReadings.Reached([supplies]).Contains(routine);
     }
 
     private ImageSite Limited(ImageSite site)

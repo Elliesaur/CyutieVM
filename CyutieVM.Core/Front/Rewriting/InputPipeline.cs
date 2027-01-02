@@ -1,6 +1,7 @@
 using CyutieVM.Core.Front.Arrays;
 using CyutieVM.Core.Front.Cil;
 using CyutieVM.Core.Front.Generics;
+using CyutieVM.Core.Front.Structs;
 using CyutieVM.Core.Front.Text;
 
 namespace CyutieVM.Core.Front.Rewriting;
@@ -49,6 +50,8 @@ internal static class InputPipeline
     /// </summary>
     public static IReadOnlyList<IInputRewrite> Main()
     {
+        var interfaceStructs = new InterfaceStructRewrite();
+
         return
         [
             // Every rewrite below needs members referred to through the module's own assembly to be its own.
@@ -61,6 +64,9 @@ internal static class InputPipeline
 
             // Structs compared through a default comparer need their equality before the comparer is replaced.
             new ValueEqualityRewrite(),
+
+            // A list over an interface is replaced only when every element is an object.
+            interfaceStructs,
 
             // The owned span that replaces the framework's can only view an array.
             new SpanAllocationRewrite(),
@@ -85,6 +91,9 @@ internal static class InputPipeline
 
             // The split below sends calls through a module list to the engine's array.
             new ArrayListingRewrite(),
+
+            // The clones of generic structs are boxed too and the split below counts the classes this adds.
+            interfaceStructs,
 
             // A call through a framework interface may reach a program object or a host one and is split by a type
             // test.
@@ -186,7 +195,10 @@ internal static class InputPipeline
             // A fault clause is rewritten as a finally with a flag set by its ordinary exits.
             new FaultClauseRewrite(),
 
-            new FinallyArgumentsRewrite()
+            new FinallyArgumentsRewrite(),
+
+            // This must be last because the copies of code and the rewrites above add branches.
+            new TryHeadRewrite()
         ];
     }
 

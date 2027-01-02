@@ -377,21 +377,12 @@ internal sealed partial class BlockLowerer
         return true;
     }
 
-    // A virtual slot only counts when every override takes the buffer last. Slots that a struct implements are refused
-    // because the struct arrives boxed.
+    // A virtual slot only counts when every override takes the buffer last.
     private bool IsStructReturnSite(CilInstruction ins)
     {
         return IsPlainCallSite(ins)
                || (ins is { OpCode.Code: CilCode.Callvirt, Operand: IMethodDescriptor callee }
-                   && _conventions?.VirtualCallFor(ResolveCallee(callee)) is not null
-                   && !ImplementedByStruct(callee));
-    }
-
-    private static bool ImplementedByStruct(IMethodDescriptor callee)
-    {
-        return callee.DeclaringType is ITypeDefOrRef owner
-               && owner.ResolveDefinition() is { IsInterface: true } contract
-               && TypeHierarchy.Implementers(contract).Any(type => type.IsValueType);
+                   && _conventions?.VirtualCallFor(ResolveCallee(callee)) is not null);
     }
 
     private bool IsPlainCallSite(CilInstruction ins)

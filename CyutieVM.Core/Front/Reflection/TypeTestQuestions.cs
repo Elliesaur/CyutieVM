@@ -45,17 +45,31 @@ internal static class TypeTestQuestions
 
             foreach (var instruction in body.Instructions)
                 if (instruction.OpCode.Code is CilCode.Isinst or CilCode.Castclass
-                    && TestedClass(instruction.Operand) is { } target
-                    && IdentityQuestions.IsPlainClass(target)
-                    && !DispatchPlan.HeadedByItself(target))
+                    && TestedType(instruction.Operand) is { } target
+                    && MayLackHeader(target))
                     return true;
         }
 
         return false;
     }
 
+    // A class that implements an interface without members may have nothing else that needs a header.
+    private static bool MayLackHeader(TypeDefinition target)
+    {
+        return target.IsInterface
+            ? HasNoMembers(target)
+            : IdentityQuestions.IsPlainClass(target) && !DispatchPlan.HeadedByItself(target);
+    }
+
+    private static bool HasNoMembers(TypeDefinition contract)
+    {
+        return contract.Methods.Count == 0
+               && contract.Interfaces.All(
+                   above => above.Interface is not TypeDefinition declared || HasNoMembers(declared));
+    }
+
     // A test through an instantiation tests its clone. The clone is a plain class only if the open definition is.
-    private static TypeDefinition? TestedClass(object? operand)
+    private static TypeDefinition? TestedType(object? operand)
     {
         return operand switch
         {

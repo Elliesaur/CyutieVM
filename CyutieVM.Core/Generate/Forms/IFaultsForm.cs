@@ -1,5 +1,8 @@
 using CyutieVM.Core.Generate.Emit;
+using CyutieVM.Core.Generate.Emit.Masked;
 using CyutieVM.Core.Generate.Meaning;
+using CyutieVM.Core.Generate.Providers.Faults;
+using CyutieVM.Core.Generate.Providers;
 using CyutieVM.Core.Generate.Requirements;
 
 namespace CyutieVM.Core.Generate.Forms;
@@ -23,13 +26,17 @@ internal interface IFaultsForm : IFormProvider
 
     bool Accepts(int name, MeaningOp receiver, FormParameters parameters);
 
-    /// <summary>Writes the taking of a fault for the walk of the nesting to deliver.</summary>
+    /// <summary>
+    ///     Writes the taking of a fault with a carrier for the walk of the nesting to deliver. The masks start from a
+    ///     value of two words.
+    /// </summary>
     void WriteRaise(
         IReadOnlyList<ApiMethod> reachable,
-        int name,
+        MeaningValue carrier,
         MeaningValue fault,
         IEngineTarget target,
-        FormParameters parameters);
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks);
 
     /// <summary>Writes the program regions for a form whose own walk finds them.</summary>
     void WriteAll(
@@ -48,15 +55,19 @@ internal interface IFaultsForm : IFormProvider
     MeaningValue WriteLiveInFlight(
         IReadOnlyList<ApiMethod> reachable,
         IEngineTarget target,
-        FormParameters parameters);
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks);
 
-    /// <summary>Writes the test of whether a receiver accepts the fault that reached it.</summary>
+    /// <summary>
+    ///     Writes the test of whether a receiver that declares what it accepts takes the fault with a carrier.
+    /// </summary>
     MeaningValue WriteAccepts(
         IReadOnlyList<ApiMethod> reachable,
-        MeaningOp receiver,
+        MeaningValue accepting,
         MeaningValue carrier,
         IEngineTarget target,
-        FormParameters parameters);
+        FormParameters parameters,
+        Func<MeaningValue, MaskedArithmetic?> masks);
 
     /// <summary>Writes the cleanup of one discarded activation from a given position.</summary>
     void WriteClear(
@@ -78,17 +89,29 @@ internal interface IFaultsForm : IFormProvider
         IEngineTarget target,
         FormParameters parameters);
 
+    /// <summary>
+    ///     Returns where a written engine keeps whether a fault walks. It is all ones or zero. A filter sets it aside.
+    /// </summary>
+    IKeptWord FlagOf(IEngineTarget target, FormParameters parameters)
+    {
+        return new PlainWord(ReachableFaults.StateOf(target, ReachableFaults.WalkingLocation));
+    }
+
     /// <summary>Writes the exit of a fault that no receiver took.</summary>
     void WriteLeave(
         IReadOnlyList<ApiMethod> reachable,
         IEngineTarget target,
         FormParameters parameters);
 
-    /// <summary>Writes the arrival of a host owned fault object under a given carrier.</summary>
-    void WriteCrossed(
-        IReadOnlyList<ApiMethod> reachable,
-        MeaningValue fault,
-        MeaningValue carrier,
-        IEngineTarget target,
-        FormParameters parameters);
+    /// <summary>Returns the constant that the host knows every carrier under.</summary>
+    long HostSeal(FormParameters parameters)
+    {
+        return 0;
+    }
+
+    /// <summary>Writes the code for a carrier from the host. Returns <c>null</c> if it comes without one.</summary>
+    MeaningValue? WriteCode(IEngineTarget target, FormParameters parameters)
+    {
+        return null;
+    }
 }

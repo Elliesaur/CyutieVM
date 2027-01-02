@@ -14,12 +14,16 @@ internal sealed class IdentityRegister
     {
     }
 
-    private IdentityRegister(FirstRequestedNumbering<int, int> types)
+    private IdentityRegister(FirstRequestedNumbering<int, int> types, ITypeTags? tags = null)
     {
         Types = types;
+        Tags = tags;
     }
 
     public int Numbered => Types.Count;
+
+    /// <summary>Gets the values the types store or null if the form decides each type alone.</summary>
+    public ITypeTags? Tags { get; private set; }
 
     /// <summary>Gets the numbering of the types. A pass compiled on several threads reads it.</summary>
     internal FirstRequestedNumbering<int, int> Types { get; }
@@ -32,8 +36,15 @@ internal sealed class IdentityRegister
                    + "of them would share one key and a type test on either would match both.");
     }
 
-    internal static IdentityRegister Over(FirstRequestedNumbering<int, int> types)
+    // The values must be known before the first method is lowered.
+    public void Relate(ITypeTags tags)
     {
-        return new IdentityRegister(types);
+        Tags = tags;
+    }
+
+    /// <summary>Creates a register with the same values over another numbering.</summary>
+    internal IdentityRegister Over(FirstRequestedNumbering<int, int> types)
+    {
+        return new IdentityRegister(types, Tags);
     }
 }

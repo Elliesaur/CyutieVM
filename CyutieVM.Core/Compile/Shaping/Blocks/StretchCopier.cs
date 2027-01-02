@@ -37,13 +37,13 @@ internal sealed class StretchCopier
         {
             if (FindStretch(room - (code.Count - before), draw) is not var (first, last)) break;
 
-            var copies = 2 + draw.Next(2);
+            var copies = isRepeated ? PathChooser.SeldomCopies : 2 + draw.Next(2);
             if ((last - first + 1) * (copies - 1) > room - (code.Count - before)) copies = 2;
 
             var written = _copier.Write(first, last, copies);
             foreach (var copy in written) _copied.UnionWith(copy);
 
-            _copier.Choose(written, isRepeated ? paths.PickSeldom(copies) : paths.PickEachTime(copies));
+            _copier.Choose(written, isRepeated ? paths.PickSeldom() : paths.PickEachTime(copies));
         }
 
         code.OptimizeMacros();

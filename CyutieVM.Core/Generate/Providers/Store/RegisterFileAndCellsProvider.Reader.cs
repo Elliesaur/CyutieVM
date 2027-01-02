@@ -14,11 +14,15 @@ internal sealed partial class RegisterFileAndCellsProvider
 
         build.Publish(
             Requirement.Store,
-            Write(target, addresses, MaskingSites.RelationOf(build), parameters));
+            Write(target, build, addresses, MaskingSites.RelationOf(build), parameters));
     }
 
     private EngineApi Write(
-        IEngineTarget target, ApiMethod addresses, SiteRelation relation, FormParameters parameters)
+        IEngineTarget target,
+        EngineBuild build,
+        ApiMethod addresses,
+        SiteRelation relation,
+        FormParameters parameters)
     {
         var reading = Division(parameters, ReadDirection);
         var writing = Division(parameters, WriteDirection);
@@ -27,6 +31,7 @@ internal sealed partial class RegisterFileAndCellsProvider
             banks.Add(target.DeclareExtent(
                 $"{FileRun}{port}", Word, (int)(reading.To(port) - reading.From(port))));
 
+        var coats = TemporaryCoats.Over(target, build, banks);
         var cells = CellArrays.Declared(target, parameters);
         var roles = target.DeclareExtent(RoleRun, Word, (int)parameters.Number(RoleLocations));
         var held = target.DeclareRoutine(InFileRoutine, Word, [Word, Word]);
@@ -47,12 +52,12 @@ internal sealed partial class RegisterFileAndCellsProvider
         StorePorts.WriteRouter(target, writes, held, writePorts, writing);
         for (var port = 0; port < reading.Count; port++)
             WriteRegisterRead(
-                target, readPorts[port], held, addresses, banks[port], reading, port,
+                target, readPorts[port], held, addresses, banks[port], coats, reading, port,
                 CellArrays.Of(cells, reading, port));
 
         for (var port = 0; port < writing.Count; port++)
             WriteRegisterWrite(
-                target, writePorts[port], held, addresses, banks[port], writing, port,
+                target, writePorts[port], held, addresses, banks[port], coats, writing, port,
                 CellArrays.Of(cells, writing, port));
 
         StorePorts.WriteConstantRead(
@@ -88,6 +93,7 @@ internal sealed partial class RegisterFileAndCellsProvider
         ApiMethod held,
         ApiMethod addresses,
         ApiState bank,
+        TemporaryCoats coats,
         PortDivision division,
         int port,
         ApiState? cells)
@@ -95,7 +101,7 @@ internal sealed partial class RegisterFileAndCellsProvider
         var received = target.Begin(reads);
         var (lifetime, position) = received;
         var elsewhere = StorePorts.WriteCellsBranch(target, held, received, division, port);
-        target.Return(target.Read(bank, BankPosition(target, position, division.From(port))));
+        target.Return(coats.Read(target, bank, BankPosition(target, position, division.From(port))));
 
         if (elsewhere is not null)
         {
@@ -116,6 +122,7 @@ internal sealed partial class RegisterFileAndCellsProvider
         ApiMethod held,
         ApiMethod addresses,
         ApiState bank,
+        TemporaryCoats coats,
         PortDivision division,
         int port,
         ApiState? cells)
@@ -123,7 +130,7 @@ internal sealed partial class RegisterFileAndCellsProvider
         var received = target.Begin(writes);
         var (lifetime, position, word) = received;
         var elsewhere = StorePorts.WriteCellsBranch(target, held, received, division, port);
-        target.Write(bank, word, BankPosition(target, position, division.From(port)));
+        coats.Write(target, bank, word, BankPosition(target, position, division.From(port)));
         target.Return(null);
 
         if (elsewhere is not null)

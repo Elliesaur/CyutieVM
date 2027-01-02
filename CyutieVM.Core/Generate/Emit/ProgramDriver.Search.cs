@@ -1,6 +1,7 @@
 using CyutieVM.Core.Generate.Forms.Routines;
 using CyutieVM.Core.Generate.Forms;
 using CyutieVM.Core.Generate.Meaning;
+using CyutieVM.Core.Generate.Providers;
 using CyutieVM.Core.Generate.Providers.Faults;
 using CyutieVM.Core.Generate.Providers.Store;
 using CyutieVM.Core.Generate.Requirements;
@@ -232,10 +233,10 @@ internal sealed partial class ProgramDriver
                 target.Compare(MeaningRelation.Equal, kind, target.Constant(word, SearchFilter)), true, filtering);
 
         var accepts = target.Read(table, Sum(start, SearchAccepts));
-        var took = target.Call(reachable[FaultRoutines.Accepts], [carrier, accepts])
-                   ?? throw new EmissionException("The routine that decides a willingness returned none.");
-
-        target.GoToWhen(took, true, taken);
+        target.GoToWhen(
+            form.WriteAccepts(reachable, accepts, carrier, target, chosen.Parameters, StartMasks),
+            true,
+            taken);
         target.GoTo(next);
 
         if (filtering is not null && _filterWalks is { } walks && _verdict is { } verdict && _searchTop is { } limit)
@@ -290,12 +291,8 @@ internal sealed partial class ProgramDriver
         var at = _searchAt ?? throw new EmissionException("The search has no row.");
         var returned = Bouncing().Returned;
 
-        var heldWord = form.WriteLiveInFlight(reachable, target, chosen.Parameters);
-        var walking = target.States.FirstOrDefault(
-                          state => string.Equals(state.Name, ReachableFaults.WalkingLocation, StringComparison.Ordinal))
-                      ?? throw new EmissionException(
-                          "The Faults form declares no location for whether a fault is walking and none can be set "
-                          + "aside.");
+        var heldWord = form.WriteLiveInFlight(reachable, target, chosen.Parameters, StartMasks);
+        var walking = WalkingFlag();
 
         var atBefore = target.Read(at);
         var depthBefore = target.Read(depth);
@@ -338,7 +335,7 @@ internal sealed partial class ProgramDriver
         target.Write(active, target.Constant(word, 1));
         target.Write(_filterEntered ?? throw new EmissionException("The search has no entry flag."), target.Constant(word, 1));
         target.Write(verdict, target.Constant(word, 0));
-        target.Write(walking, target.Constant(word, 0));
+        walking.Write(target, target.Constant(word, 0));
         target.Call(walks, [target.Read(table, Sum(start, SearchFilterProgram))]);
 
         target.Write(active, activeBefore);
@@ -352,7 +349,7 @@ internal sealed partial class ProgramDriver
         target.Write(bottomLocation, bottomBefore);
         target.Write(siteLocation, siteBefore);
         target.Write(siteRecordLocation, siteRecordBefore);
-        form.WriteCrossed(reachable, FaultObjectOf(heldWord), carrier, target, chosen.Parameters);
+        form.WriteRaise(reachable, carrier, FaultObjectOf(heldWord), target, chosen.Parameters, StartMasks);
     }
 
     private void Searches(IReadOnlyList<CatchReceiver> chain)
@@ -541,11 +538,10 @@ internal sealed partial class ProgramDriver
             [target.Constant(WordMasks.Word, HeadOf(chain)), start.Depth, start.Floor, start.Record]);
     }
 
-    private ApiState WalkingFlag()
+    private IKeptWord WalkingFlag()
     {
-        return _build.Target.States.FirstOrDefault(
-                   state => string.Equals(state.Name, ReachableFaults.WalkingLocation, StringComparison.Ordinal))
-               ?? throw new EmissionException("The Faults form declares no location for whether a fault is walking.");
+        return Serving<IFaultsForm>(Requirement.Faults)
+            .FlagOf(_build.Target, _build.Description.Of(Requirement.Faults).Parameters);
     }
 
     private MeaningValue BranchCondition()

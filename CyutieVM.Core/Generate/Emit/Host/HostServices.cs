@@ -2,6 +2,7 @@ using System.Reflection;
 using AsmResolver.DotNet;
 using AsmResolver.DotNet.Code.Cil;
 using AsmResolver.PE.DotNet.Cil;
+using CyutieVM.Core.Generate.Emit.Memory;
 using CyutieVM.Core.Generate.Providers.Boundary;
 using CyutieVM.Core.Generate.Requirements;
 using CyutieVM.Core.Values;
@@ -46,7 +47,9 @@ internal static class HostServices
                     ? WriteTypeTest(module, side, named, reach.Handles)
                     : NamesNoType;
             case Boundaries.TextOut:
-                return WriteText(module, side, reach);
+                return WriteText(module, side, reach, false);
+            case Boundaries.OpensText:
+                return WriteText(module, side, reach, true);
             case Boundaries.BoxesValue:
                 return reach.Named() is { } boxing
                     ? WriteBox(module, side, boxing, reach.Handles, reach.Values())
@@ -284,7 +287,8 @@ internal static class HostServices
         return null;
     }
 
-    private static string? WriteText(ModuleDefinition module, MethodDefinition side, HostCalleeAccess reach)
+    private static string? WriteText(
+        ModuleDefinition module, MethodDefinition side, HostCalleeAccess reach, bool opens)
     {
         var body = StartBody(side);
         var il = body.Instructions;
@@ -318,6 +322,7 @@ internal static class HostServices
         il.Add(CilOpCodes.Stloc, where);
         il.Add(CilOpCodes.Ldloc, spelled);
         reach.WritePositionMeaning(body, where);
+        if (opens) SealedTexts.WriteNext(body, side.Parameters[2], reach.Seed);
         il.Add(CilOpCodes.Conv_U2);
         il.Add(CilOpCodes.Callvirt, Appending(importer));
         il.Add(CilOpCodes.Pop);
@@ -329,6 +334,9 @@ internal static class HostServices
 
         made.Instruction = il.Add(CilOpCodes.Ldloc, spelled);
         il.Add(CilOpCodes.Callvirt, Finished(importer));
+
+        // Two threads that open a text at once get the same string.
+        if (opens) il.Add(CilOpCodes.Call, Shared(importer));
         il.Add(CilOpCodes.Call, reach.Handles.Interns);
         il.Add(CilOpCodes.Ret);
         il.OptimizeMacros();
@@ -564,7 +572,9 @@ internal static class HostServices
         il.Add(CilOpCodes.Pop);
         Stepped(il, part, give);
 
-        given.Instruction = il.Add(CilOpCodes.Ldc_I4_0);
+        given.Instruction = il.Add(CilOpCodes.Nop);
+        RunWriting.Clear(body, module, message);
+        il.Add(CilOpCodes.Ldc_I4_0);
         il.Add(CilOpCodes.Conv_U8);
         il.Add(CilOpCodes.Ret);
     }
@@ -972,6 +982,13 @@ internal static class HostServices
         return importer.ImportMethod(
             typeof(string).GetMethod("get_Chars", [typeof(int)])
             ?? throw new EmissionException("The host has no reading of one character of a string."));
+    }
+
+    private static IMethodDescriptor Shared(ReferenceImporter importer)
+    {
+        return importer.ImportMethod(
+            typeof(string).GetMethod(nameof(string.Intern), [typeof(string)])
+            ?? throw new EmissionException("The host has no table of strings."));
     }
 
     private static IMethodDescriptor Builder(ReferenceImporter importer)

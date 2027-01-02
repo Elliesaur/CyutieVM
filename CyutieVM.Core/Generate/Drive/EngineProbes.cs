@@ -48,8 +48,6 @@ internal static class EngineProbes
 
     private const long ResultValue = 0xC0FFEE;
 
-    private const int ReportedStatus = 1;
-
     private const int Rounds = Pooled + 32;
 
     private const int Pooled = 2 * Suspensions.MostSlots;
@@ -59,7 +57,7 @@ internal static class EngineProbes
     /// <summary>Gets every probe ordered by dependency.</summary>
     public static IReadOnlyList<EngineProbe> Every { get; } =
     [
-        ComputesValue(), WritesUnreadValue(), StoresValue(), ReadsUnwrittenLocation(),
+        ComputesValue(), WritesUnreadValue(), StoresValue(),
         PointsAtOwnStorage(), AddressAcrossCall(),
         LiveBesideCall(), LiveAcrossCall(), BindsArgsByPosition(), RedirectsControl(),
         SpansTargetTable(), BranchesOnValue(), RedirectsAfterCall(), LiveAcrossRecursion(),
@@ -67,8 +65,7 @@ internal static class EngineProbes
         StoresReceiverLocation(), RaisesOnNoMatch(),
         RunsFinally(), FaultLeavesEngine(), RejectsReachedWrite(),
         RejectsReachedRead(),
-        StoredAcrossStop(),
-        StopsPastPool(), ResumedOnce(), CompletionReadsResult()
+        StopsPastPool(), ResumedOnce(), ResumedReadsInput()
     ];
 
     public static EngineProbe? Named(string named)
@@ -245,50 +242,6 @@ internal static class EngineProbes
                             Effect = MeaningEffect.Add, Operands = [input, input], Result = held
                         },
                         new MeaningOp { Effect = MeaningEffect.Return, Operands = [held] }
-                    ]
-                }
-            ]
-        };
-    }
-
-    private static EngineProbe ReadsUnwrittenLocation()
-    {
-        var taken = new MeaningValue(0, LifetimeClass.Temporary, MeaningType.Flag);
-        var never = new MeaningValue(1, LifetimeClass.Dynamic, Word);
-
-        return new EngineProbe
-        {
-            Name = "reads-a-location-nothing-wrote",
-            Purpose = "whether a location of the dynamic class no path reaching a read of it wrote means nothing",
-            Inputs = [],
-            ExpectedValue = 0,
-            DefectValue = (ulong)LandValue,
-            DefectMeaning = "control took the arm the program does not reach and the result is what that arm wrote",
-            Programs =
-            [
-                new MeaningProgram
-                {
-                    Id = 0,
-                    IsEntry = true,
-                    Result = never,
-                    Operations =
-                    [
-                        new MeaningOp
-                        {
-                            Effect = MeaningEffect.Compare,
-                            Relation = MeaningRelation.NotEqual,
-                            Operands = [new MeaningValue(2, Word, 1), new MeaningValue(3, Word, 1)],
-                            Result = taken,
-                            Control = new MeaningControl([(2, taken, true), (1, null, false)])
-                        },
-                        new MeaningOp { Effect = MeaningEffect.Return, Operands = [never] },
-                        new MeaningOp
-                        {
-                            Effect = MeaningEffect.Write,
-                            Operands = [new MeaningValue(4, Word, LandValue)],
-                            Result = never
-                        },
-                        new MeaningOp { Effect = MeaningEffect.Return, Operands = [never] }
                     ]
                 }
             ]
@@ -990,6 +943,7 @@ internal static class EngineProbes
         var nothing = new MeaningValue(2, Word, 0);
         var unwound = new MeaningValue(10, Word, 1);
         var entered = new MeaningValue(17, LifetimeClass.Activation, MeaningType.Flag);
+        var exits = new MeaningValue(18, LifetimeClass.Activation, MeaningType.Flag);
         MeaningValue[] kept =
         [
             new(11, LifetimeClass.Activation, Word),
@@ -1015,8 +969,8 @@ internal static class EngineProbes
                     Regions =
                     [
                         new MeaningRegion { Receiver = 4, Pending = 4 },
-                        new MeaningRegion { Receiver = 8, Pending = 8, Enclosing = 2 },
-                        new MeaningRegion { Receiver = 14 }
+                        new MeaningRegion { Receiver = 9, Pending = 9, Enclosing = 2 },
+                        new MeaningRegion { Receiver = 15 }
                     ],
                     Operations =
                     [
@@ -1043,10 +997,18 @@ internal static class EngineProbes
                         },
                         new MeaningOp
                         {
+                            Effect = MeaningEffect.Compare,
+                            Operands = [nothing, nothing],
+                            Result = exits,
+                            Relation = MeaningRelation.NotEqual,
+                            EnclosingRegion = 0
+                        },
+                        new MeaningOp
+                        {
                             Effect = MeaningEffect.Leave,
-                            Operands = [new MeaningValue(9, Word, 0), nothing, nothing, nothing],
+                            Operands = [exits, nothing, nothing, nothing],
                             EnclosingRegion = 0,
-                            Control = new MeaningControl([(6, null, false)])
+                            Control = new MeaningControl([(7, null, false)])
                         },
                         new MeaningOp { Effect = MeaningEffect.Enter, EnclosingRegion = 1 },
                         new MeaningOp
@@ -1055,7 +1017,7 @@ internal static class EngineProbes
                             Operands = [new MeaningValue(5, Word, Divided)],
                             CanFault = true,
                             EnclosingRegion = 1,
-                            Handler = 8
+                            Handler = 9
                         },
                         new MeaningOp
                         {
@@ -1080,7 +1042,7 @@ internal static class EngineProbes
                             Effect = MeaningEffect.Leave,
                             Operands = [unwound, .. kept],
                             EnclosingRegion = 1,
-                            Control = new MeaningControl([(16, null, false)])
+                            Control = new MeaningControl([(17, null, false)])
                         },
                         new MeaningOp
                         {
@@ -1093,7 +1055,7 @@ internal static class EngineProbes
                             Effect = MeaningEffect.Add,
                             Operands = [held, new MeaningValue(8, Word, Received)],
                             Result = held,
-                            Control = new MeaningControl([(16, null, false)])
+                            Control = new MeaningControl([(17, null, false)])
                         },
                         new MeaningOp { Effect = MeaningEffect.Return, Operands = [held] }
                     ]
@@ -1134,60 +1096,9 @@ internal static class EngineProbes
         };
     }
 
-    private static EngineProbe StoredAcrossStop()
-    {
-        var input = new MeaningValue(10, LifetimeClass.Activation, Word);
-        var carried = new MeaningValue(11, LifetimeClass.Activation, MeaningType.Flag);
-        var held = new MeaningValue(12, LifetimeClass.Activation, Word);
-        var named = new MeaningValue(13, LifetimeClass.Temporary, Word);
-
-        return new EngineProbe
-        {
-            Name = "holds-across-a-stop",
-            Purpose = "whether a value the stopped activation stored reads back once the host resumes it",
-            Inputs = [PassValue],
-            ExpectedValue = PassValue * 2,
-            IsResumed = true,
-            Status = ReportedStatus,
-            Programs =
-            [
-                new MeaningProgram
-                {
-                    Id = 0,
-                    IsEntry = true,
-                    Parameters = [input],
-                    Operations =
-                    [
-                        new MeaningOp
-                        {
-                            Effect = MeaningEffect.Compare,
-                            Relation = MeaningRelation.Equal,
-                            Operands = [input, new MeaningValue(14, Word, StoreValue)],
-                            Result = carried,
-                            Control = new MeaningControl([(5, carried, true), (1, null, false)])
-                        },
-                        new MeaningOp
-                        {
-                            Effect = MeaningEffect.Add, Operands = [input, input], Result = held
-                        },
-                        new MeaningOp
-                        {
-                            Effect = MeaningEffect.Add,
-                            Operands = [new MeaningValue(15, Word, StoreValue), new MeaningValue(16, Word, 0)],
-                            Result = input
-                        },
-                        Stopping(named),
-                        new MeaningOp { Effect = MeaningEffect.Return, Operands = [named] },
-                        new MeaningOp { Effect = MeaningEffect.Return, Operands = [held] }
-                    ]
-                }
-            ]
-        };
-    }
-
     private static EngineProbe StopsPastPool()
     {
-        var driven = StoredAcrossStop();
+        var driven = ResumedReadsInput();
 
         return new EngineProbe
         {
@@ -1196,7 +1107,6 @@ internal static class EngineProbes
             Inputs = driven.Inputs,
             ExpectedValue = driven.ExpectedValue,
             IsResumed = true,
-            Status = ReportedStatus,
             RepeatCount = Rounds,
             Programs = driven.Programs
         };
@@ -1216,7 +1126,6 @@ internal static class EngineProbes
             Inputs = [PassValue],
             ExpectedValue = 1,
             IsResumed = true,
-            Status = ReportedStatus,
             Programs =
             [
                 new MeaningProgram
@@ -1254,6 +1163,7 @@ internal static class EngineProbes
                             Operands = [ran, new MeaningValue(29, Word, 1)],
                             Result = ran
                         },
+                        Reporting(ran),
                         new MeaningOp { Effect = MeaningEffect.Return, Operands = [ran] }
                     ]
                 }
@@ -1261,7 +1171,7 @@ internal static class EngineProbes
         };
     }
 
-    private static EngineProbe CompletionReadsResult()
+    private static EngineProbe ResumedReadsInput()
     {
         var input = new MeaningValue(30, LifetimeClass.Activation, Word);
         var carried = new MeaningValue(31, LifetimeClass.Activation, MeaningType.Flag);
@@ -1270,12 +1180,11 @@ internal static class EngineProbes
 
         return new EngineProbe
         {
-            Name = "completion-reads-the-answer",
-            Purpose = "whether a completion returns what the activation it names produced and reports success",
+            Name = "resumed-reads-its-input",
+            Purpose = "whether a resumed program reads what it wrote to its input before it stopped",
             Inputs = [PassValue],
             ExpectedValue = unchecked((ulong)(ResultValue + StoreValue)),
             IsResumed = true,
-            Status = ReportedStatus,
             Programs =
             [
                 new MeaningProgram
@@ -1307,6 +1216,7 @@ internal static class EngineProbes
                             Operands = [input, new MeaningValue(37, Word, ResultValue)],
                             Result = result
                         },
+                        Reporting(result),
                         new MeaningOp { Effect = MeaningEffect.Return, Operands = [result] }
                     ]
                 }
@@ -1325,6 +1235,18 @@ internal static class EngineProbes
             HostCall = HostSuspension.HostCall,
             Resumption = 0,
             Result = named
+        };
+    }
+
+    private static MeaningOp Reporting(MeaningValue result)
+    {
+        return new MeaningOp
+        {
+            Effect = MeaningEffect.Cross,
+            Operands = [result],
+            HostObjectArguments = [false],
+            ReturnsHostValue = false,
+            HostCall = HostSuspension.Reports
         };
     }
 

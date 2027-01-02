@@ -43,6 +43,8 @@ internal static class Usage
                                         the protections to run (all). See --list-protections
           --without NAME,...            the protections to leave out
           --rounds N                    run the repeatable protections N times
+          --mislead                     use convincing names that are all wrong
+          --art                         let the names form a picture. Bench engine only
           --no-harden                   use the cheapest lowering instead of the hardened one
           --hardening-budget X          --mba-budget N
           --hashed-equality-budget N    --constant-budget N

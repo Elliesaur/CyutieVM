@@ -6,21 +6,24 @@ using CyutieVM.Core.Generate.Meaning;
 
 namespace CyutieVM.Core.Generate.Emit;
 
-/// <summary>Names the entry that reports the type name of a fault whose object the host holds.</summary>
+/// <summary>Names the entry that gives the carrier of a fault whose object the host holds.</summary>
 internal static class FaultCarrier
 {
     public const string Named = "fault-carrier";
 
-    public static ApiMethod Shaped { get; } = new(Named, true, WordMasks.Word, [MeaningType.Reference]);
+    public static ApiMethod Shaped { get; } = new(Named, true, WordMasks.Word, [MeaningType.Reference, WordMasks.Word]);
 
     public static ApiMethod Declare(IEngineTarget target)
     {
         return target.DeclareHostCall(Named, Shaped.Result, Shaped.Parameters);
     }
 
-    /// <summary>Writes the callee that returns the name one fault's object travels under and supplies it.</summary>
+    /// <summary>
+    ///     Writes the callee that returns the carrier of one fault's object under a code and supplies it. The types
+    ///     that derive from others come first.
+    /// </summary>
     public static MethodDefinition SupplyTo(
-        IlTarget target, IReadOnlyList<(int Name, string Thrown)> named, int rooted)
+        IlTarget target, IReadOnlyList<(long Carrier, string Thrown)> named, long rooted)
     {
         var module = target.Holder.DeclaringModule
             ?? throw new EmissionException("This target's holder belongs to no module.");
@@ -29,7 +32,7 @@ internal static class FaultCarrier
         var side = new MethodDefinition(
             target.NextName(),
             EngineAccess.Member,
-            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object]));
+            MethodSignature.CreateStatic(corlib.Int64, [corlib.Object, corlib.Int64]));
 
         target.Holder.Methods.Add(side);
 
@@ -37,7 +40,7 @@ internal static class FaultCarrier
         side.CilMethodBody = body;
         var il = body.Instructions;
 
-        foreach (var (name, thrown) in named)
+        foreach (var (carrier, thrown) in named)
         {
             if (Reached(module, thrown) is not { } type) continue;
 
@@ -45,12 +48,16 @@ internal static class FaultCarrier
             il.Add(CilOpCodes.Ldarg_0);
             il.Add(CilOpCodes.Isinst, type);
             il.Add(CilOpCodes.Brfalse, past);
-            il.Add(CilOpCodes.Ldc_I8, (long)name);
+            il.Add(CilOpCodes.Ldc_I8, carrier);
+            il.Add(CilOpCodes.Ldarg_1);
+            il.Add(CilOpCodes.Xor);
             il.Add(CilOpCodes.Ret);
             past.Instruction = il.Add(CilOpCodes.Nop);
         }
 
-        il.Add(CilOpCodes.Ldc_I8, (long)rooted);
+        il.Add(CilOpCodes.Ldc_I8, rooted);
+        il.Add(CilOpCodes.Ldarg_1);
+        il.Add(CilOpCodes.Xor);
         il.Add(CilOpCodes.Ret);
         il.OptimizeMacros();
 

@@ -37,7 +37,7 @@ internal sealed class CompileNumberings
         return new CompileNumberings(
             ConstantPool.Over(Constants.Literals.Reading()),
             ExternalResolver.Over(Externals.Calling.Reading(), Externals.Typing.Reading()),
-            Kinds is null ? null : IdentityRegister.Over(Kinds.Types.Reading()));
+            Kinds is null ? null : Kinds.Over(Kinds.Types.Reading()));
     }
 
     public CompileNumberings Copy()
@@ -45,7 +45,7 @@ internal sealed class CompileNumberings
         return new CompileNumberings(
             ConstantPool.Over(Constants.Literals.Copy()),
             ExternalResolver.Over(Externals.Calling.Copy(), Externals.Typing.Copy()),
-            Kinds is null ? null : IdentityRegister.Over(Kinds.Types.Copy()));
+            Kinds is null ? null : Kinds.Over(Kinds.Types.Copy()));
     }
 
     public void Forecast(MethodRequests asks)

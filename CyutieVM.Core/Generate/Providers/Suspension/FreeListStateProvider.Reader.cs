@@ -30,15 +30,12 @@ internal sealed partial class FreeListStateProvider
         var free = isolated ? null : target.DeclareExtent(FreeRun, Word, Outstanding(parameters));
         var claims = isolated ? target.DeclareExchanged(ClaimRun, Outstanding(parameters)) : null;
         var hint = isolated ? target.DeclareExchanged(ClaimHint, 1) : null;
-        var references = target.DeclareClaimedRun(
-            ReferenceRun, MeaningType.Reference, (int)parameters.Number(Suspensions.ReferenceLocations));
 
         var names = target.DeclareRoutine(NamesRoutine, Word, [Word, Word]);
         var slot = target.DeclareRoutine(SlotInRoutine, Word, [Word]);
         var position = target.DeclareRoutine(PositionInRoutine, Word, [Word]);
         var place = target.DeclareRoutine(PlaceOfRoutine, Word, [Word]);
         var sits = target.DeclareRoutine(SitsRoutine, Word, [Word, Word]);
-        var referenceSits = target.DeclareRoutine(ReferenceSitsRoutine, Word, [Word, Word]);
         var takes = isolated
             ? target.DeclareRoutine(StopsAtRoutine, Word, [Word, Word])
             : target.DeclareRoutine(TakesRoutine, Word, []);
@@ -46,14 +43,13 @@ internal sealed partial class FreeListStateProvider
         var claiming = isolated ? target.DeclareRoutine(ClaimsFromRoutine, Word, [Word, Word]) : null;
 
         var family = Suspensions.Declared(target);
-        var (resumption, completion) = Suspensions.DeclareInterfaces(target);
+        var resumption = Suspensions.DeclareInterface(target);
 
         WriteNaming(target, names, parameters);
         WriteSlot(target, slot, parameters);
         WritePosition(target, position, parameters);
         WritePlace(target, place, parameters);
         WriteWordLocation(target, sits, parameters);
-        WriteReferenceLocation(target, referenceSits, parameters);
         if (claims is not null)
         {
             WriteStoppingAt(target, takes, names, locations, parameters);
@@ -68,21 +64,18 @@ internal sealed partial class FreeListStateProvider
 
         WriteSaveRoutine(target, family[SuspensionRoutines.Save], sits, locations);
         WriteRecovering(target, family[SuspensionRoutines.Recover], sits, locations);
-        WriteContains(target, family[SuspensionRoutines.SaveReference], referenceSits, references);
-        WriteHostObjects(target, family[SuspensionRoutines.RecoverReference], referenceSits, references);
         WriteResuming(
             target, family[SuspensionRoutines.Resume], sits, position, access, locations, CountValues(parameters),
             parameters);
         if (claims is not null)
             WriteClaimedFree(
-                target, family[SuspensionRoutines.Free], sits, referenceSits, locations, references, claims,
+                target, family[SuspensionRoutines.Free], sits, locations, claims,
                 parameters);
         else
             WriteFree(
-                target, family[SuspensionRoutines.Free], sits, referenceSits, locations, references, top!, free!,
+                target, family[SuspensionRoutines.Free], sits, locations, top!, free!,
                 parameters);
         WritePassedInterface(target, family[SuspensionRoutines.Resumption], resumption);
-        WritePassedInterface(target, family[SuspensionRoutines.Completion], completion);
 
         return EngineApi.Empty.Exposing(Suspensions.Resumable, family);
     }
@@ -157,25 +150,6 @@ internal sealed partial class FreeListStateProvider
     {
         var (suspension, word) = target.Begin(sits);
         target.Return(Cell(target, SlotOf(target, suspension, parameters), word, parameters));
-        target.End();
-    }
-
-    private static void WriteReferenceLocation(
-        IEngineTarget target, ApiMethod sits, FormParameters parameters)
-    {
-        var (suspension, index) = target.Begin(sits);
-        target.Return(
-            WordMasks.Sum(
-                target,
-                target.Compute(
-                    MeaningEffect.Multiply,
-                    Word,
-                    [
-                        SlotOf(target, suspension, parameters),
-                        target.Constant(Word, parameters.Number(ReferenceWidth))
-                    ]),
-                index));
-
         target.End();
     }
 
@@ -272,24 +246,6 @@ internal sealed partial class FreeListStateProvider
         target.End();
     }
 
-    private static void WriteContains(
-        IEngineTarget target, ApiMethod holds, ApiMethod sits, ApiState references)
-    {
-        var received = target.Begin(holds);
-        var (_, _, reference) = received;
-        target.Write(references, reference, Sat(target, sits, received));
-        target.Return(null);
-        target.End();
-    }
-
-    private static void WriteHostObjects(
-        IEngineTarget target, ApiMethod held, ApiMethod sits, ApiState references)
-    {
-        var received = target.Begin(held);
-        target.Return(target.Read(references, Sat(target, sits, received)));
-        target.End();
-    }
-
     private static void WriteResuming(
         IEngineTarget target,
         ApiMethod resumes,
@@ -324,9 +280,7 @@ internal sealed partial class FreeListStateProvider
         IEngineTarget target,
         ApiMethod frees,
         ApiMethod sits,
-        ApiMethod referenceSits,
         IReadOnlyList<ApiMethod> locations,
-        ApiState references,
         ApiState top,
         ApiState free,
         FormParameters parameters)
@@ -353,12 +307,6 @@ internal sealed partial class FreeListStateProvider
         target.Write(top, WordMasks.Sum(target, listed, target.Constant(Word, 1)));
 
         target.Mark(released);
-        foreach (var which in ReferencePositions(parameters))
-            target.Write(
-                references,
-                target.Constant(MeaningType.Reference, 0),
-                At(target, referenceSits, suspension, which));
-
         target.Return(null);
         target.End();
     }
@@ -443,9 +391,7 @@ internal sealed partial class FreeListStateProvider
         IEngineTarget target,
         ApiMethod frees,
         ApiMethod sits,
-        ApiMethod referenceSits,
         IReadOnlyList<ApiMethod> locations,
-        ApiState references,
         ApiState claims,
         FormParameters parameters)
     {
@@ -455,12 +401,6 @@ internal sealed partial class FreeListStateProvider
             At(target, sits, suspension, parameters.Number(Suspensions.ClaimAt)),
             target.Constant(Word, 0),
             target);
-
-        foreach (var which in ReferencePositions(parameters))
-            target.Write(
-                references,
-                target.Constant(MeaningType.Reference, 0),
-                At(target, referenceSits, suspension, which));
 
         target.Exchange(
             claims, SlotOf(target, suspension, parameters), target.Constant(Word, 1), target.Constant(Word, 0));
@@ -557,15 +497,5 @@ internal sealed partial class FreeListStateProvider
     {
         return Suspensions.ReadingStored(
             locations, At(target, sits, name, Suspensions.PlaceOf(field, parameters)), target, routine, site);
-    }
-
-    private static long[] ReferencePositions(FormParameters parameters)
-    {
-        return
-        [
-            parameters.Number(Suspensions.ResultAt),
-            parameters.Number(Suspensions.ContinuationAt),
-            parameters.Number(Suspensions.StateAt)
-        ];
     }
 }

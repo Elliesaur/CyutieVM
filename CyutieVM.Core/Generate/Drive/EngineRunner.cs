@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Threading.Tasks.Sources;
 using AsmResolver.DotNet;
 using CyutieVM.Core.Compile;
 using CyutieVM.Core.Generate.Emit;
@@ -16,7 +15,8 @@ using CyutieVM.Core.Compile.Injection;
 
 namespace CyutieVM.Core.Generate.Drive;
 
-internal sealed class EngineRunner
+/// <summary>Runs one generated engine from a file of its own. The file is deleted on disposal.</summary>
+internal sealed class EngineRunner : IDisposable
 {
     private const string EngineNamespace = "Driven";
 
@@ -72,10 +72,9 @@ internal sealed class EngineRunner
             longest = Math.Max(longest, program.Operations.Count);
 
         var module = Holding(request.Name);
-        Dictionary<string, IMethodDescriptor> resolved = new(StringComparer.Ordinal);
-        if (Stops(request.Programs))
-            resolved[HostSuspension.HostCall] =
-                HostSuspension.DeclaredIn(module, EngineNamespace);
+        var resolved = Stops(request.Programs)
+            ? HostSuspension.DeclaredIn(module, EngineNamespace)
+            : new Dictionary<string, IMethodDescriptor>();
 
         var seams = new EngineEmitter(catalog).Emit(
             new EngineEmission
@@ -148,18 +147,14 @@ internal sealed class EngineRunner
         return null;
     }
 
-    /// <summary>Reads a stopped activation's status and result through its face.</summary>
-    public (int Status, object? Result, string? Why) Completed(ulong named)
+    /// <summary>Returns what resumed programs reported last and how many reports there were.</summary>
+    public (ulong Result, int Count) Reported()
     {
-        if (Shape(Suspensions.CompletedThroughRoutine, named) is not { } shape)
-            return (-1, null, "the engine provides no face a completion is read through");
+        var holder = _holder?.Assembly.GetType($"{EngineNamespace}.{HostSuspension.HolderName}", throwOnError: true)
+                     ?? throw new EmissionException("The drive wrote no entry and nothing reports a result.");
 
-        if (shape is not IValueTaskSource<object> source)
-            return (-1, null, $"the completion face is a {shape.GetType().Name} that no framework reads");
-
-        var status = (int)source.GetStatus(0);
-
-        return (status, source.GetResult(0), null);
+        return ((ulong)holder.GetField(HostSuspension.ResultField)!.GetValue(null)!,
+            (int)holder.GetField(HostSuspension.CountField)!.GetValue(null)!);
     }
 
     public IReadOnlyDictionary<MeaningValue, ValuePlacement> PlacementsOf(int program)
@@ -167,6 +162,18 @@ internal sealed class EngineRunner
         return _placed.TryGetValue(program, out var placed)
             ? placed
             : throw new EmissionException($"Program {program} was not one this engine was written for.");
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Path.GetDirectoryName(AssemblyPath)!, recursive: true);
+        }
+        catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+        {
+            // Windows keeps the file of a loaded assembly open until the process ends.
+        }
     }
 
     private object? Shape(string routine, ulong named)
@@ -191,6 +198,7 @@ internal sealed class EngineRunner
         var module = new ModuleDefinition(named + ".dll", KnownCorLibs.SystemRuntime_v10_0_0_0);
         var assembly = new AssemblyDefinition(named, new Version(1, 0, 0, 0));
         assembly.Modules.Add(module);
+        new RuntimeContext(DotNetRuntimeInfo.NetCoreApp(10, 0)).AddAssembly(assembly);
 
         return module;
     }

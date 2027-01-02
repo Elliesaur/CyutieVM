@@ -6,7 +6,7 @@ namespace CyutieVM.Core.Generate.Emit.Masked;
 ///     Writes arithmetic over values held as two coded words. No word it forms is one of the values and no two join to
 ///     one.
 /// </summary>
-internal sealed class MaskedArithmetic
+internal sealed partial class MaskedArithmetic
 {
     private const int Rounds = 6;
 
@@ -201,9 +201,28 @@ internal sealed class MaskedArithmetic
 
         // The top bit of this is the borrow of the subtraction. The two terms never share a bit.
         var borrow = Xor(And(Not(left), right), And(Not(Xor(left, right)), between));
-        var top = OnBits(borrow, word => Shift(MeaningEffect.ShiftRight, word, TopBit), word => word >> TopBit);
 
-        return Xor(top.Masked, Xor(MaskOf(top), top.Code.Constant));
+        return TopOf(borrow);
+    }
+
+    /// <summary>Writes one if a value is in a span and zero if it is not.</summary>
+    public MeaningValue IsWithin(MaskedWord word, MeaningValue first, MeaningValue count)
+    {
+        var distance = Subtract(word, MaskedWord.Plain(first), new ValueCode(_draw()));
+
+        return Less(distance, MaskedWord.Plain(count), signed: false);
+    }
+
+    /// <summary>Writes a product with a number that is no secret.</summary>
+    public MaskedWord Multiply(MaskedWord word, MeaningValue by)
+    {
+        return Multiply(word, MaskedWord.Plain(by), new ValueCode(_draw()));
+    }
+
+    /// <summary>Writes a sum with a number that is no secret.</summary>
+    public MaskedWord Add(MaskedWord word, MeaningValue by)
+    {
+        return Add(word, MaskedWord.Plain(by), new ValueCode(_draw()));
     }
 
     public MaskedWord Select(MeaningValue condition, MaskedWord first, MaskedWord second, ValueCode to)

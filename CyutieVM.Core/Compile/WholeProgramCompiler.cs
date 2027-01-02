@@ -193,8 +193,14 @@ public sealed partial class WholeProgramCompiler
 
         _options = _options with { ProgramChanges = FindProgramChanges() };
 
+        // A caller that names the members to preserve has decided what other assemblies may use.
+        var surface = module.ManagedEntryPointMethod is null && _options.PreservedMethods is null
+            ? LibrarySurface.Of(module)
+            : null;
+
         var program = LevelChain.Applies(_options) ? LevelChain.Protect(module, _options) : Compile(module);
         RejectRuntimeCalls(program.Module);
+        surface?.AssertKept(program.Module);
         program.ParserTricks = tricks;
 
         return new ProtectionResult(program);

@@ -8,6 +8,13 @@ ordinary .NET code and the report names it. Otherwise the whole build stops and 
 be translated. Anything refused there stops the build, and that includes an async `Main`. The report names the first
 problem it found. Fixing one can reveal another.
 
+## What stays readable
+
+- A call to .NET needs real arguments. Anybody who watches .NET or reads the memory of the process sees them.
+- A text is an ordinary .NET string from the moment a method that uses it starts. It stays in memory until the program
+  ends. Before that it is sealed. The texts of a [password guarded](protections.md#password-guarded-code) method stay
+  sealed until the right password is given.
+
 ## Memory and arrays
 
 - When a framework call returns an array, the engine makes its own copy. This applies to arrays of strings, characters,
@@ -82,6 +89,10 @@ Two other cases:
 
 ## Methods and calls
 
+- A delegate made from a method of an interface is refused, as in `Func<int> area = shape.Area` where `shape` is an
+  `IShape`. A lambda such as `() => shape.Area()` works.
+- Calls through a generic framework interface over one of the program's own structs are refused. An example is
+  `IComparable<Money>` where `Money` is a struct.
 - `Task.Run` with a delegate that returns one of the program's own structs is refused. So is any other framework method
   given such a delegate. An `async` method may return one of the program's structs or an array of its structs or
   classes. That works with `await`, `Result`, `Task.FromResult`, `Task.WhenAll`, `Task.WhenAny` and
@@ -100,6 +111,22 @@ Two other cases:
 `lock`, `Monitor.Wait` and `Monitor.Pulse` behave normally. So does `lock (this)`. The compiler has to be able to tell
 what is being locked. It can be a framework object, an object of one of the program's classes or an `object` field that
 only ever contains framework objects such as `new object()`.
+
+## Libraries
+
+CyutieVM is made for programs. Most libraries are refused.
+
+What works from outside is a public static method that takes and returns numbers or `bool`. It may use internal classes,
+collections and texts inside. It may throw framework exceptions.
+
+These do not work yet:
+
+- a public class that another assembly creates, and its methods, properties, fields and events
+- public methods with a string, an array, a struct, an enum, a collection or one of the library's own types
+- public generic methods, public `async` methods and public interfaces
+
+The build is refused if the output would lose a public member. The message names it. A way around it is to put the code
+you want to protect into the program that uses the library.
 
 ## Protecting part of a program
 

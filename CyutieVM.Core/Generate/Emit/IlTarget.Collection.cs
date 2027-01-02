@@ -105,11 +105,11 @@ internal sealed partial class IlTarget
             {
                 if (block is null) continue;
 
-                var holding = blocks.Holding(state);
+                var holding = blocks.Reading(state);
                 loads.Add(code =>
                 {
                     code.Add(CilOpCodes.Ldarg_0);
-                    code.Add(CilOpCodes.Ldfld, holding);
+                    code.Add(holding);
                 });
             }
             else
@@ -165,7 +165,7 @@ internal sealed partial class IlTarget
 
             il.Add(CilOpCodes.Ldloc, block ?? throw new EmissionException($"'{name}' needs a block but none was "
                 + "given."));
-            il.Add(CilOpCodes.Ldfld, blocks.Holding(state));
+            il.Add(blocks.Reading(state));
 
             return;
         }

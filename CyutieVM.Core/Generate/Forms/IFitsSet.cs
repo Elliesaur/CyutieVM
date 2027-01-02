@@ -7,5 +7,6 @@ namespace CyutieVM.Core.Generate.Forms;
 /// </summary>
 internal interface IFitsSet
 {
-    bool Fits(RequirementSet set);
+    /// <summary>Returns why the form does not fit a set or <c>null</c> when it fits.</summary>
+    string? GetMisfitReason(RequirementSet set);
 }

@@ -9,6 +9,8 @@ public sealed class MaskedArithmeticTests
 {
     private const int Draws = 40;
 
+    private const ulong SmallQuotient = 16;
+
     private static readonly Random Source = new(20261227);
 
     private static readonly ulong[] Edges = [0, 1, 2, ulong.MaxValue, 1UL << 63, (1UL << 63) - 1, 0x0123456789ABCDEF];
@@ -40,23 +42,52 @@ public sealed class MaskedArithmeticTests
         }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DivisionAnswersAsTheHostDoesAndNeverFormsTheDividend(bool signed, bool keepsRemainder)
+    {
+        ulong Divide(ulong left, ulong right, bool remains)
+        {
+            return signed
+                ? unchecked((ulong)(remains ? (long)left % (long)right : (long)left / (long)right))
+                : remains ? left % right : left / right;
+        }
+
+        foreach (var (left, right) in Pairs().Concat(SmallPairs()))
+        {
+            if (right == 0 || (signed && left == 1UL << 63 && right == ulong.MaxValue)) continue;
+
+            var run = new Run(left, right);
+            Assert.Equal(
+                Divide(left, right, keepsRemainder),
+                run.Write((masked, first, second, to) =>
+                    masked.Divide(first, masked.Open(second), signed, keepsRemainder, to)));
+
+            // With a small quotient the dividend is only a few divisors more than its remainder.
+            var times = Divide(left, right, false);
+            if (ulong.PopCount(left) is > 8 and < 56 && times is >= SmallQuotient and <= ulong.MaxValue - SmallQuotient
+                && right is > 1 and < ulong.MaxValue)
+                Assert.Null(run.FindForming(left));
+        }
+
+        for (var power = 0; power < 63; power++)
+            foreach (var left in Edges.Append(Draw()))
+                Assert.Equal(
+                    Divide(left, 1UL << power, keepsRemainder),
+                    new Run(left, 0).Write((masked, first, _, to) =>
+                        masked.DivideByPower(first, power, signed, keepsRemainder, to)));
+    }
+
     private static void Check(
         Func<MaskedArithmetic, MaskedWord, MaskedWord, ValueCode, MaskedWord> write, Func<ulong, ulong, ulong> plain)
     {
         foreach (var (left, right) in Pairs())
         {
             var run = new Run(left, right);
-            var code = ValueCode.None;
-            run.Write((target, masked, first, second, to) =>
-            {
-                var result = write(masked, first, second, to);
-                code = result.Code;
-                target.Return(target.Compute(MeaningEffect.Xor, WordMasks.Word, [result.Masked, result.Mask!]));
-            });
-
-            var answer = run.Answer();
-            Assert.Equal(
-                plain(left, right), code.Offsets ? unchecked(answer - code.Constant) : answer ^ code.Constant);
+            Assert.Equal(plain(left, right), run.Write(write));
 
             // Values with very few or very many set bits can be formed by chance and are not looked for.
             foreach (var value in new[] { left, right, plain(left, right) }
@@ -72,6 +103,18 @@ public sealed class MaskedArithmeticTests
             yield return (left, right);
 
         for (var at = 0; at < Draws; at++) yield return (Draw(), Draw());
+    }
+
+    private static IEnumerable<(ulong Left, ulong Right)> SmallPairs()
+    {
+        for (var at = 0; at < Draws; at++)
+        {
+            var (left, right) = (Source.NextInt64(-5000, 5000), Source.NextInt64(1, 40));
+
+            yield return (unchecked((ulong)left), (ulong)right);
+            yield return (Draw(), unchecked((ulong)-right));
+            yield return (Draw(), (ulong)right);
+        }
     }
 
     private static ulong Draw()
@@ -112,6 +155,22 @@ public sealed class MaskedArithmeticTests
                 DrawCode());
             target.End();
             _program = target.Wrote(routine)!;
+        }
+
+        /// <summary>Writes an operation, runs it and returns the value of its result.</summary>
+        public ulong Write(Func<MaskedArithmetic, MaskedWord, MaskedWord, ValueCode, MaskedWord> write)
+        {
+            var code = ValueCode.None;
+            Write((target, masked, first, second, to) =>
+            {
+                var result = write(masked, first, second, to);
+                code = result.Code;
+                target.Return(target.Compute(MeaningEffect.Xor, WordMasks.Word, [result.Masked, result.Mask!]));
+            });
+
+            var answer = Answer();
+
+            return code.Offsets ? unchecked(answer - code.Constant) : answer ^ code.Constant;
         }
 
         public ulong Answer()

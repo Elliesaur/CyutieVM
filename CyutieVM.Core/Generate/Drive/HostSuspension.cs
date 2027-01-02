@@ -12,6 +12,17 @@ internal static class HostSuspension
     /// <summary>The name a probe gives the host call that reports a suspension.</summary>
     public const string HostCall = "theHostCarriesTheActivationOn";
 
+    /// <summary>The name a probe gives the host call that a resumed program passes its result to.</summary>
+    public const string Reports = "theResumedProgramReports";
+
+    /// <summary>The field with the result that was reported last.</summary>
+    public const string ResultField = "Result";
+
+    /// <summary>The field with the number of reports.</summary>
+    public const string CountField = "Count";
+
+    public const string HolderName = "Builder";
+
     private const string Resuming = "System.Runtime.CompilerServices";
 
     private const string StateMachine = "IAsyncStateMachine";
@@ -19,8 +30,8 @@ internal static class HostSuspension
     private const MethodAttributes Implements = MethodAttributes.Public | MethodAttributes.Virtual
         | MethodAttributes.NewSlot | MethodAttributes.Final | MethodAttributes.HideBySig;
 
-    /// <summary>Declares the generic state machine member that a suspension's host call reaches.</summary>
-    public static IMethodDescriptor DeclaredIn(ModuleDefinition module, string named)
+    /// <summary>Declares the members the two host calls reach.</summary>
+    public static IReadOnlyDictionary<string, IMethodDescriptor> DeclaredIn(ModuleDefinition module, string named)
     {
         var scope = module.CorLibTypeFactory.CorLibScope
                     ?? throw new InvalidOperationException(
@@ -40,7 +51,7 @@ internal static class HostSuspension
 
         var holder = new TypeDefinition(
             named,
-            "Builder",
+            HolderName,
             TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.Class,
             module.CorLibTypeFactory.Object.ToTypeDefOrRef());
 
@@ -63,8 +74,39 @@ internal static class HostSuspension
         told.CilMethodBody = new CilMethodBody();
         told.CilMethodBody.Instructions.Add(CilOpCodes.Ret);
 
-        return new MethodSpecification(
-            told, new GenericInstanceMethodSignature([machine.ToTypeSignature()]));
+        return new Dictionary<string, IMethodDescriptor>(StringComparer.Ordinal)
+        {
+            [HostCall] = new MethodSpecification(
+                told, new GenericInstanceMethodSignature([machine.ToTypeSignature()])),
+            [Reports] = Reporting(holder, module.CorLibTypeFactory)
+        };
+    }
+
+    private static MethodDefinition Reporting(TypeDefinition holder, CorLibTypeFactory corlib)
+    {
+        var result = new FieldDefinition(
+            ResultField, FieldAttributes.Public | FieldAttributes.Static, corlib.UInt64);
+        var count = new FieldDefinition(
+            CountField, FieldAttributes.Public | FieldAttributes.Static, corlib.Int32);
+        holder.Fields.Add(result);
+        holder.Fields.Add(count);
+
+        var reports = new MethodDefinition(
+            "Report",
+            MethodAttributes.Private | MethodAttributes.Static,
+            MethodSignature.CreateStatic(corlib.Void, [corlib.UInt64]));
+        holder.Methods.Add(reports);
+        reports.CilMethodBody = new CilMethodBody();
+        var code = reports.CilMethodBody.Instructions;
+        code.Add(CilOpCodes.Ldarg_0);
+        code.Add(CilOpCodes.Stsfld, result);
+        code.Add(CilOpCodes.Ldsfld, count);
+        code.Add(CilOpCodes.Ldc_I4_1);
+        code.Add(CilOpCodes.Add);
+        code.Add(CilOpCodes.Stsfld, count);
+        code.Add(CilOpCodes.Ret);
+
+        return reports;
     }
 
     private static void Empty(

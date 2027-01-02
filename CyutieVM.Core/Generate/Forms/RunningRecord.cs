@@ -40,6 +40,12 @@ internal sealed class RunningRecord
     public required long LinkAt { get; init; }
 
     /// <summary>
+    ///     Gets the name of the routine that returns the record that entered a given one. <c>null</c> means the field
+    ///     at <see cref="LinkAt" /> refers to it.
+    /// </summary>
+    public string? CallerIn { get; init; }
+
+    /// <summary>
     ///     Gets the position in the store's class of the number of running activations or <see langword="null" /> if
     ///     the store does not keep it.
     /// </summary>

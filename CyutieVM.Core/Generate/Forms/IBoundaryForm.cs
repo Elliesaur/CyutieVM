@@ -2,6 +2,7 @@ using CyutieVM.Core.Generate.Emit;
 using CyutieVM.Core.Generate.Meaning;
 using CyutieVM.Core.Generate.Providers.Activation;
 using CyutieVM.Core.Generate.Requirements;
+using CyutieVM.Core.Generate.Providers;
 
 namespace CyutieVM.Core.Generate.Forms;
 
@@ -13,6 +14,15 @@ internal interface IBoundaryForm : IFormProvider
 
     /// <summary>Gets this form's name for how a value is converted.</summary>
     string Converted { get; }
+
+    /// <summary>Returns what seals the parts of a request or null if they are passed as they are.</summary>
+    WordMixer? SealsOf(FormParameters parameters)
+    {
+        return null;
+    }
+
+    /// <summary>Gets whether the framework runs the host's side of a request.</summary>
+    bool BorrowsHands => false;
 
     long CountHostObjects(FormParameters parameters);
 

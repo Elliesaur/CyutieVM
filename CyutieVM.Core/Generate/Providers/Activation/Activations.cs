@@ -375,7 +375,9 @@ internal static class Activations
         IReadOnlyList<ApiMethod> locations,
         ApiState taken,
         ApiState running,
-        FormParameters parameters)
+        FormParameters parameters,
+        Action<MeaningValue, MeaningValue>? laysOut = null,
+        bool keepsCaller = true)
     {
         var (size, returnTo) = target.Begin(enters);
         var out0 = target.Read(taken);
@@ -394,7 +396,9 @@ internal static class Activations
         var over = target.Label();
         target.GoToWhen(WordMasks.Both(target, room, within), false, over);
 
-        Put(target, field, locations, next, LinkAt, current, parameters);
+        laysOut?.Invoke(next, size);
+        if (keepsCaller) Put(target, field, locations, next, LinkAt, current, parameters);
+
         Put(target, field, locations, next, ReturnAt, returnTo, parameters);
         Put(target, field, locations, next, SizeAt, size, parameters);
 
@@ -431,11 +435,12 @@ internal static class Activations
         ApiMethod lands,
         ApiState taken,
         ApiState running,
-        FormParameters parameters)
+        FormParameters parameters,
+        Func<MeaningValue, MeaningValue>? finds = null)
     {
         target.Begin(leaves);
         var current = target.Read(running);
-        var link = Take(target, field, locations, current, LinkAt, parameters);
+        var link = finds?.Invoke(current) ?? Take(target, field, locations, current, LinkAt, parameters);
         var returnTo = Take(target, field, locations, current, ReturnAt, parameters);
 
         var preserved = (int)parameters.Number(Activations.Preserved);

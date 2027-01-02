@@ -16,6 +16,11 @@ internal interface IExtentAndLifetimeForm : IFormProvider
         return false;
     }
 
+    CellPlaces Places => CellPlaces.Fixed;
+
+    /// <summary>Gets whether the grant allocates from its end.</summary>
+    bool GrantsDownward => false;
+
     /// <summary>Returns how many locations one class contains.</summary>
     int Bound(LifetimeClass lifetime, FormParameters parameters);
 

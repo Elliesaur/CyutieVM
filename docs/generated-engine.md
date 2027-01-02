@@ -42,14 +42,14 @@ the host's own locals and has no register array.
 
 | Requirement | Usual name in a VM or emulator | How the forms can differ |
 |---|---|---|
-| Program | Bytecode or instruction set with fetch, decode and dispatch. | All five forms compile blocks to host routines. `packed-bytes` adds a record per operation that the compiled code checks. Only programs stored as records are dispatched. |
+| Program | Bytecode or instruction set with fetch, decode and dispatch. | Every form compiles blocks to host routines. `packed-bytes` adds a record per operation that the compiled code checks. Only programs stored as records are dispatched. |
 | Store | Registers and memory. They are often kept together as the VM context. | `host-locals-and-cells` keeps temporaries in host locals instead of a register array. |
 | Extent and lifetime | The memory layout: registers for temporaries, the stack, the heap and the data segment or constant pool. | `separate-extents` gives each lifetime class its own extent instead of one address space. |
 | Control | The program counter or instruction pointer, branches and the dispatch loop. | `next-in-store-by-turned-word` keeps the next position in a store location as a rotated word keyed by the position. |
 | Activation | The call stack, stack frames and the calling convention. | `linked-records` keeps each activation as a record in dynamic storage linked to its caller. There is no contiguous stack. |
 | Faults | Exceptions, traps, interrupts and unwinding the stack to a handler. | `sentinel-answer` returns a fault as a sentinel value that the caller checks. |
-| Suspension | Coroutines, continuations or saving and restoring a context. | All three forms save a context. They differ in where it is: a run of cells, a dynamic record or cells taken from a free list. |
-| Boundary | System calls, native calls or a foreign function interface (P/Invoke, JNI). In an emulator, a trap out to the host. | All three forms are host calls. They differ in grouping, from one call per service (`numbered-host-calls`) to one call for everything with a selector (`one-entry-with-selector`). |
+| Suspension | Coroutines, continuations or saving and restoring a context. | Every form saves a context. They differ in where it is and in what names it: a run of cells, a dynamic record or cells taken from a free list. |
+| Boundary | System calls, native calls or a foreign function interface (P/Invoke, JNI). In an emulator, a trap out to the host. | Every form is a host call. They differ in grouping, from one call per service (`numbered-host-calls`) to one call for everything with a selector (`one-entry-with-selector`). |
 | Identity | Type tags, object headers and runtime type information. | `own-extent` tells references apart by the extent they are in. No tag is stored. |
 | Readiness | Lazy loading or lazy initialisation. In a packer, code decrypted on first use. | `block-chained-regions` keys each part by the route that reached it. Parts open only in the order the program runs them. |
 | Isolation | Per-thread interpreter state. It lets two threads enter the VM at once. | `pooled-blocks` takes each entry's state from a pool shared by every thread. |
@@ -128,7 +128,7 @@ that point. The set is built with an unbounded activation depth and one host cal
 | Progress | Behave as the original does. This includes throwing and never ending. | always (no form serves it) |
 | Identity | Tell a .NET object from an engine address and one type from another without storing names. | the entry takes or returns a reference. Or the code asks a type question, compares references or calls something with a reference in its signature |
 | Faults | Raise a fault and unwind the calls until a handler accepts it. | a method has a handler or a type has a static constructor. Or an instruction can fault (division, casts, allocation, field and element access, overflow checks, `callvirt`, `throw`) |
-| Suspension | Stop an activation and resume it later with its state intact. | the code calls an async method builder |
+| Suspension | Stop an activation and enter its program again later with the same inputs. | the code calls an async method builder |
 | Readiness | Keep part of the program locked until its condition is met. | the build stages regions. Password guarded code does this |
 | Isolation | Give each entry its own state where two may run at once. | the assembly's code may be entered from two threads at once |
 
@@ -231,18 +231,28 @@ Each form is under `Generate/Providers/<Requirement>/`. Its `Name` constant is t
 | Seed | `recovered-from-material` | Recovers the seed from stored material in one run of the digest. |
 | | `split-recovery` | Combines two runs of the digest. The bytes of one run do not give the seed. |
 | | `folded-runs` | Folds several digest values over the material one onto the next. |
+| | `any-three-shares` | The seed is split into five shares that are new in each run. Any three derive a word together. No sum is ever the seed. |
+| | `treasure-walk` | The seed fills a table of 256 words and is forgotten. A word is gathered on a walk through the table. |
 | Extent and lifetime | `four-bands` | The four lifetime classes as ordered bands of one space. |
 | | `separate-extents` | Each class in its own extent at its own origin. |
 | | `interpolated-bands` | Bands of one space. A polynomial over the class computes each origin. |
+| | `moving-day` | The bands of `interpolated-bands`. Every array of numbers is indexed in another order in each run. |
+| | `confetti` | As `interpolated-bands`. Each group of 512 cells is shuffled in a way of its own. Each run shuffles them anew. |
 | Store | `register-file-and-cells` | Low temporaries in a register file whose size varies by build. Everything else in cells. |
 | | `operand-stack-and-cells` | Temporaries on an operand stack. Everything else in cells. |
 | | `host-locals-and-cells` | Temporaries in the host's own locals. Everything else in cells. |
 | | `locals-by-halves-and-cells` | Low temporaries in host locals split by halves. Everything else in cells. |
+| | `reshuffled-cells` | Temporaries in two decks of cells. A formula drawn at run time deals them and every access moves one to the new deck. Everything else in cells. |
 | Masking | `affine-per-site` | Multiplied by an odd value and combined with a value from the site. |
 | | `xor-rotate-per-site` | Rotated by a value from the site. Each class composes it differently. |
 | | `xor-add-per-site` | An exclusive or and an add over two site values. The order differs for each class. |
 | | `chain-per-site` | A random chain of three to five steps that add, subtract, multiply, rotate or fold. Every class of every storage has its own chain. |
+| | `halves-over-halves` | Each half of a value is masked with a mix of the other half, four or five times. Two values at one place do not show how they differ. |
+| | `new-coat-every-time` | A chain of steps. A temporary also gets another mask on top each time it is read or written. |
+| | `fresh-paint` | The chain of `chain-per-site`. Every class of values is keyed by the run. What the build stored is masked again when the program starts. |
 | Program | `packed-bytes` | Host routines and a packed record per operation. The code checks the record and takes its operands from it. Used only by a build that names it. |
+| | `phone-book` | One routine for each block. The next one is called by an address from a table that is filled in another order in each run. Numbers and addresses are hidden. |
+| | `two-faced-code` | One routine for two blocks. They share what is alike. Elsewhere both numbers, places or operations are there and a bit of the block number picks one. |
 | | `block-closures` | Host routines that take the position. Each closes over a spread of blocks. |
 | | `program-bodies` | Host routines that take the position. Each is a run of blocks. |
 | | `fragmented-blocks` | One routine that reaches each block as a chain of fragments. |
@@ -250,28 +260,44 @@ Each form is under `Generate/Providers/<Requirement>/`. Its `Name` constant is t
 | Control | `next-in-store-by-target-table` | The next operation in a store location. A table of targets redirects it. |
 | | `next-in-host-local-by-computed-offset` | The next operation in a location of its own. A value computed from the position redirects it. |
 | | `next-in-store-by-turned-word` | The next operation in a store location. A rotated word keyed by the position redirects it. |
+| | `rolling-code` | Names as in `next-in-store-by-turned-word`. The next position is kept under a code that is used once. |
+| | `three-clocks` | Names as in `next-in-store-by-turned-word`. The next position is kept as three remainders. Each has a random multiple added. |
 | Activation | `explicit-frame-band` | Each activation is a record in a band above the record that entered it. |
 | | `linked-records` | Each activation a dynamic record linked to the one that entered it. |
+| | `torn-records` | The same records. A formula drawn for each call gives every value its place and a random gap lies in front. |
+| | `hidden-way-back` | As `linked-records`. The records are visited in an order that is drawn for each entry. No record says who entered it. The way back is calculated. |
 | | `answer-apart-records` | Linked dynamic records. The result is kept apart from every record. |
 | | `answer-on-a-stack` | The same records. The results are kept on a stack. |
 | Faults | `carrier-and-clause-table` | A fault stored as its chain bits. A table of positions gives the receiver. |
 | | `sentinel-answer` | A fault returned as a sentinel the caller checks. |
 | | `sentinel-over-chain-bits` | A sentinel with the fault's chain bits. It is accepted where the receiver's bit matches. |
+| | `two-lamps` | As `sentinel-answer`. Two random words tell if a fault walks. The name of the fault is two halves from where it is raised to where it is caught. |
+| | `secret-handshake` | As `sentinel-answer`. A fault gets another number each time. A receiver sees if it is one of its own only after a multiplication. The number is never whole in memory. |
 | Suspension | `state-in-cells` | Stopped state in a run of cells. The slot and position name it. |
 | | `state-in-dynamic-record` | Stopped state in a dynamic record. The address names it. |
 | | `state-off-a-free-list` | Stopped state in cells. The slots come from a free list. |
+| | `sealed-letter` | As `state-in-dynamic-record`. Each method that stops gets a new number. It is part of the name and seals every saved word. |
+| | `musical-chairs` | As `state-in-dynamic-record`. Each method that stops gets a new number. It is part of the name and says which value is where. |
 | Boundary | `numbered-host-calls` | One port of host calls. Each has its own number. |
 | | `one-entry-with-selector` | One host call for every service. A selector tells them apart. |
+| | `one-time-letters` | One host call for every service. Every part of a request and its result are sealed with a number that is used once. |
+| | `borrowed-hands` | One host call for every service. A framework helper such as `Array.ForEach` runs it. Each request picks another helper. Not used with `--depth`. |
 | | `grouped-entries` | A few host calls. Each is shared by a group of services with a selector. |
 | Identity | `tagged-word` | A tag tells a host object from a location. An instance stores its type's key. |
 | | `own-extent` | Every reference is in an extent of its own. The extent tells values apart. |
 | | `multiplied-mark` | A host object is marked by multiplying its number. A type's key is stored rotated. |
+| | `types-as-primes` | A type is stored as a product of primes. One belongs to the type and one to each base or interface it shares. A type test asks if a prime divides it. |
+| | `types-on-a-map` | A type is stored as a place on a hidden map. The types behind one base or interface are next to each other. A type test asks if a place is in an area. |
 | Readiness | `block-chained-regions` | A part is keyed by the route that reached it. The condition is the run order. |
 | | `per-region-independent-keys` | Each part has a key of its own that no other part leads to. |
 | | `tree-chained-regions` | A part's key is stepped from its parent's. A part waits on those above it. |
+| | `broken-key` | As `per-region-independent-keys`. A key is kept in two halves until its part is opened. After that the engine has none. |
+| | `room-by-room` | As `per-region-independent-keys`. The key of a part also needs a digest of the part opened before it. |
 | Isolation | `stacked-blocks` | Each thread keeps a stack of blocks. One is created per depth and reused. |
 | | `fresh-blocks` | A fresh block per entry. It is copied from the opening block and discarded after. |
 | | `pooled-blocks` | Blocks taken from a pool shared by every thread and returned after. |
+| | `two-notebooks` | As `stacked-blocks`. Every word the engine keeps for a thread is split over two objects. Each write splits it in another way. |
+| | `hot-desking` | As `stacked-blocks`. The words the engine keeps for a thread move to other places after 32 to 63 writes. |
 
 ## Lifting methods to engine-neutral programs
 

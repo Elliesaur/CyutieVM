@@ -183,17 +183,13 @@ internal static class PassedDelegates
 
         // A module object passed to a callback reaches the host as its holder and a module enum as its number.
         return declared.ToTypeDefOrRef() is TypeDefinition own
-            ? own is { IsValueType: false, IsInterface: false } or { IsEnum: true } || ImplementedOnlyByClasses(own)
+            ? own is { IsValueType: false, IsInterface: false } or { IsEnum: true } || IsImplemented(own)
             : HostObjectTypes.IsPassedAsHostObject(declared);
     }
 
-    private static bool ImplementedOnlyByClasses(TypeDefinition contract)
+    private static bool IsImplemented(TypeDefinition contract)
     {
-        if (!contract.IsInterface) return false;
-
-        var implementers = TypeHierarchy.Implementers(contract);
-
-        return implementers.Count > 0 && implementers.All(type => !type.IsValueType);
+        return contract.IsInterface && TypeHierarchy.Implementers(contract).Count > 0;
     }
 
     private static HashSet<string> ConstructedIn(ModuleDefinition module)

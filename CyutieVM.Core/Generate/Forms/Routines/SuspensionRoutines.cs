@@ -10,17 +10,10 @@ internal static class SuspensionRoutines
 
     public const int Recover = 2;
 
-    public const int SaveReference = 3;
+    public const int Resume = 3;
 
-    public const int RecoverReference = 4;
-
-    public const int Resume = 5;
-
-    public const int Free = 6;
+    public const int Free = 4;
 
     /// <summary>The routine that returns the object that resumes a suspension.</summary>
-    public const int Resumption = 7;
-
-    /// <summary>The routine that returns the object that reports a completion.</summary>
-    public const int Completion = 8;
+    public const int Resumption = 5;
 }

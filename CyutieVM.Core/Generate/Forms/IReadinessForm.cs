@@ -18,6 +18,15 @@ internal interface IReadinessForm : IFormProvider
     IReadOnlyList<ulong> KeysAlong(
         IReadOnlyList<int> route, IReadOnlyList<ulong> bound, SeedWords words, FormParameters parameters);
 
+    /// <summary>
+    ///     Returns the key of a part from its own one and the part opened right before it. Nothing was opened before
+    ///     the first.
+    /// </summary>
+    ulong KeyBehind(ulong key, IReadOnlyList<byte> opened, int before, FormParameters parameters)
+    {
+        return key;
+    }
+
     /// <summary>Returns a part's usable bytes masked under a key as the artifact stores them.</summary>
     IReadOnlyList<byte> Stage(IReadOnlyList<byte> usable, ulong key);
 

@@ -60,6 +60,9 @@ internal static class Boundaries
     /// <summary>The host's own construction of a string from a run of this engine.</summary>
     public const string TextOut = "text-out";
 
+    /// <summary>The host's own construction of a string from sealed letters and the key of them.</summary>
+    public const string OpensText = "opens-a-text";
+
     /// <summary>The host's own read of a string into a run of this engine.</summary>
     public const string TextIn = "text-in";
 
@@ -151,6 +154,7 @@ internal static class Boundaries
     {
         if (string.Equals(ReadsBox, service, StringComparison.Ordinal)) return true;
         if (string.Equals(WritesNumber, service, StringComparison.Ordinal)) return true;
+        if (string.Equals(OpensText, service, StringComparison.Ordinal)) return true;
 
         foreach (var named in Numbered)
             if (string.Equals(named, service, StringComparison.Ordinal))
@@ -497,7 +501,8 @@ internal static class Boundaries
             (TextIn, false, [true, false, false], 0),
             (BindsRegion, false, [false, false], 0),
             (BindsRegionFromText, false, [true], 0),
-            (WritesNumber, false, [false, false, false, false], 0)
+            (WritesNumber, false, [false, false, false, false], 0),
+            (OpensText, true, [false, false, false], 0)
         ];
     }
 }

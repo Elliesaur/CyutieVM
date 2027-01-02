@@ -2,6 +2,7 @@ using AsmResolver.DotNet;
 using AsmResolver.DotNet.Code.Cil;
 using AsmResolver.DotNet.Signatures;
 using AsmResolver.PE.DotNet.Cil;
+using CyutieVM.Core.Front.Metadata;
 using CyutieVM.Core.Front.Metadata.Extensions;
 
 namespace CyutieVM.Core.Front.Generics;
@@ -124,16 +125,17 @@ internal sealed partial class ConstructedTypeCloner
 
     // Keeps the comparer strategy the framework would use for the class. The other strategies refer to members the
     // class may lack.
-    private static void FitClassComparer(TypeDefinition clone, TypeSignature element)
+    private void FitClassComparer(TypeDefinition clone, TypeSignature element)
     {
         Choose(clone, "Ordered", Implements(element, "IComparable`1") ? "GenericOrder" : "ObjectOrder",
             "GenericOrder", "ObjectOrder");
         Choose(clone, "Equated",
             Implements(element, "IEquatable`1") ? "GenericEquated"
-            : OverridesObject(element, "Equals", 1) ? "ObjectEquated"
+            : AnyOverridesObject(element, "Equals", 1) ? "ObjectEquated"
             : "ReferenceEquated",
             "GenericEquated", "ObjectEquated", "ReferenceEquated");
-        Choose(clone, "Hashed", OverridesObject(element, "GetHashCode", 0) ? "ObjectHashed" : "IdentityHashed",
+        Choose(clone, "Hashed",
+            AnyOverridesObject(element, "GetHashCode", 0) ? "ObjectHashed" : "IdentityHashed",
             "ObjectHashed", "IdentityHashed");
     }
 
@@ -152,6 +154,19 @@ internal sealed partial class ConstructedTypeCloner
         foreach (var strategy in family)
             if (strategy != kept && Declared(clone, strategy) is { } other)
                 clone.Methods.Remove(other);
+    }
+
+    // An element may be an object of any class below the declared type.
+    private bool AnyOverridesObject(TypeSignature element, string member, int parameters)
+    {
+        if (OverridesObject(element, member, parameters)) return true;
+
+        return (element as TypeDefOrRefSignature)?.Type is TypeDefinition declared
+               && _module.GetAllTypes().Any(
+                   type => type is { IsInterface: false, IsValueType: false }
+                           && !ReferenceEquals(type, declared)
+                           && TypeHierarchy.Inherits(type, declared)
+                           && OverridesObject(type.ToTypeSignature(), member, parameters));
     }
 
     // A framework base other than Object is assumed to override the member.
